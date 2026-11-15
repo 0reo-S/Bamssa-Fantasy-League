@@ -48,29 +48,38 @@ input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10p
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyBcns1OW82iioMRzdbBPJ2dOmNyRhVhgcQ",authDomain:"bamssa-fantasy-league.firebaseapp.com",projectId:"bamssa-fantasy-league",storageBucket:"bamssa-fantasy-league.firebasestorage.app",messagingSenderId:"644555872989",appId:"1:644555872989:web:be16b65ca48132983a5934"};
-const ADMIN_PIN="2007",BUDGET=100,MAXD=3,END="Squad selection has ended";
+const ADMIN_PIN="2007",BUDGET=100,MAXD=3,END="Squad changes are closed right now. Wait for the next transfer window.";
+const FREE=3,PEN=2;
 const REVEAL_BEFORE_DEADLINE=false;
 const DEADLINE="2026-11-10T15:20:00+01:00";
-let DL=new Date(DEADLINE).getTime();
+const DL=new Date(DEADLINE).getTime();
 const locked=()=>Date.now()>DL;
-function left(){let m=Math.max(0,Math.floor((DL-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
-const fmtDL=()=>new Date(DL).toLocaleString("en-GB",{timeZone:"Africa/Lagos",day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
-const toWAT=ms=>new Date(ms+3600000).toISOString().slice(0,16);
+function lm(t){let m=Math.max(0,Math.floor((t-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
+const fmt=ms=>new Date(ms).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
 const DEPTS=["Pharmacy","Pharmacology","Physiology","MLS","Forensics","Anatomy","Nursing","Biochemistry","Medicine"];
 const MED="Big Sam|MID|5.5;Zebdiel|MID|7;Joel|DEF|5;Tito|GK|5;Kcee|DEF|5.5;Sir Khay|DEF|5.5;Chris|MID|7.5;Osbed|DEF|5;Sola|GK|4.5;Anonymity Heart|FWD|6.5;Femi|MID|8;Jadon|FWD|6.5;Maboa|FWD|8;Nephron|FWD|6;Stein|MID|7;Light|MID|5;Smoke|FWD|6;Oriman|FWD|6;Black|DEF|4.5;Hoodie|DEF|4.5";
 const POS=["GK","DEF","MID","FWD"],QUOTA={GK:2,DEF:5,MID:5,FWD:3};
 const FORMS=["3-4-3","3-5-2","4-3-3","4-4-2","4-5-1","5-3-2","5-4-1"];
 const GV={GK:10,DEF:10,MID:8,FWD:6},CSV={GK:6,DEF:6,MID:2,FWD:0};
 const KEYS=["g","a","cs","ps","motm","ft","ht","pts"],LBL=["G","A","CS","PS","MOTM","FT","HT","±"];
-let db,uid,players=[],mgrs=[],weeks=[],me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null,swk=null;
+let db,uid,players=[],mgrs=[],weeks=[],market=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const P=id=>players.find(p=>p.id===id);
 const pp=p=>(p.g||0)*GV[p.pos]+(p.a||0)*5+(p.cs||0)*CSV[p.pos]+(p.ps||0)*5+(p.motm||0)*5+(p.ft||0)*2+(p.ht||0)+(p.pts||0);
 const FM=m=>(m.form||"4-4-2").split("-").map(Number);
 const canSee=m=>m.id===uid||locked()||REVEAL_BEFORE_DEADLINE||admin;
+const marketOpen=()=>!!(market&&market.open&&Date.now()<market.until);
+const editable=()=>!locked()||marketOpen();
+const tracking=()=>locked()&&marketOpen();
+const curWin=()=>weeks.length;
+function used(m){return m.tw===curWin()&&m.tb?(m.squad||[]).filter(id=>!m.tb.includes(id)).length:0}
+function pen(m){return Math.max(0,used(m)-FREE)*PEN}
+function trk(){return tracking()&&me.tw!==curWin()?{tw:curWin(),tb:[...(me.squad||[])]}:{}}
 function starters(m){return (m.squad||[]).filter(id=>!(m.bench||[]).includes(id)).map(P).filter(Boolean)}
 function ok(m){const s=starters(m),c=k=>s.filter(p=>p.pos===k).length,[d,mi,f]=FM(m);return (m.squad||[]).length===15&&s.length===11&&c("GK")===1&&c("DEF")===d&&c("MID")===mi&&c("FWD")===f}
-function score(m){return ok(m)?starters(m).reduce((t,p)=>t+pp(p)*(m.cap===p.id?2:1),0):0}
+function base(p){const w=lastW();return w&&w.pts?(w.pts[p.id]||0):0}
+function live(m){return starters(m).reduce((t,p)=>t+(pp(p)-base(p))*(m.cap===p.id?2:1),0)}
+function score(m){return lastM(m.id)+(ok(m)?live(m)-pen(m):0)}
 function cost(m){return (m.squad||[]).reduce((t,id)=>t+(P(id)?P(id).price:0),0)}
 function arrange(form,m){const[d,mi,f]=form.split("-").map(Number),need={GK:1,DEF:d,MID:mi,FWD:f},st=[],bn=[],b0=m.bench||[];
   (m.squad||[]).map(P).filter(Boolean).sort((a,b)=>(b0.includes(a.id)-b0.includes(b.id))||b.price-a.price).forEach(p=>{if(need[p.pos]>0){need[p.pos]--;st.push(p.id)}else bn.push(p.id)});
@@ -84,8 +93,6 @@ function ranking(){const r=[...mgrs].filter(m=>m.name).map(m=>({m,s:score(m)})).
 function prevRanks(){const w=lastW();if(!w||!w.mgr)return null;const e=Object.entries(w.mgr).sort((a,b)=>b[1]-a[1]),o={};let last=null,rk=0;e.forEach(([id,s],i)=>{if(s!==last){rk=i+1;last=s}o[id]=rk});return o}
 function totw(sel){const by=k=>players.filter(p=>p.pos===k).map(p=>({p,w:wp(p,sel)})).sort((a,b)=>b.w-a.w);const G=by("GK"),D=by("DEF"),M=by("MID"),F=by("FWD");let best=null;
   FORMS.forEach(f=>{const[d,mi,fw]=f.split("-").map(Number);if(G.length<1||D.length<d||M.length<mi||F.length<fw)return;const xi=[G[0],...D.slice(0,d),...M.slice(0,mi),...F.slice(0,fw)],t=xi.reduce((s,x)=>s+x.w,0);if(!best||t>best.t)best={f,xi,t}});return best}
-function selCount(){const c={};let n=0;mgrs.filter(m=>m.name).forEach(m=>{n++;(m.squad||[]).forEach(id=>c[id]=(c[id]||0)+1)});return{c,n}}
-function selFor(s){if(s==="live")return selCount();const w=weeks[s];return w&&w.sel?{c:w.sel,n:w.mc||0}:null}
 const bl=()=>{const f=document.activeElement;f&&f.blur&&f.blur()};
 const resizeImg=f=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=160,c=document.createElement("canvas");c.width=c.height=s;const m=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-m)/2,(im.height-m)*0.2,m,m,0,0,s,s);res(c.toDataURL("image/jpeg",0.75))};im.src=e.target.result};r.readAsDataURL(f)});
 const dc=d=>`hsl(${((DEPTS.indexOf(d)+1)*43)%360},60%,42%)`;
@@ -108,50 +115,49 @@ async function init(){
   onSnapshot(collection(db,"players"),s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},er);
   onSnapshot(collection(db,"managers"),s=>{mgrs=s.docs.map(d=>({id:d.id,...d.data()}));me=mgrs.find(m=>m.id===uid)||null;ready=true;render()},er);
   onSnapshot(collection(db,"weeks"),s=>{weeks=s.docs.map(d=>d.data()).sort((a,b)=>a.n-b.n);render()},()=>{});
-  onSnapshot(doc(db,"settings","main"),s=>{const d=s.exists()?s.data().deadline:null;if(d){const t=new Date(d).getTime();if(!isNaN(t))DL=t}render()},()=>{});
+  onSnapshot(doc(db,"meta","market"),s=>{market=s.exists()?s.data():null;render()},()=>{});
 }
 async function save(patch){try{await setDoc(doc(db,"managers",uid),{...(me||{}),...patch})}catch(e){alert("Could not save, try again.")}}
-function join(){if(locked())return alert(END);const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
+function join(){if(locked())return alert("Squad selection has ended");const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
 async function upMgr(el){const f=el.files[0];if(!f||!me)return;try{const photo=await resizeImg(f);await save({photo})}catch(e){alert("Could not upload photo")}el.value=""}
-function toggle(id){if(locked())return alert(END);const sq=[...(me.squad||[])],bn=[...(me.bench||[])],i=sq.indexOf(id);
-  if(i>=0){if(selId===id)selId=null;sq.splice(i,1);return save({squad:sq,bench:bn.filter(x=>x!==id),cap:me.cap===id?null:me.cap})}
+function toggle(id){if(!editable())return alert(END);const sq=[...(me.squad||[])],bn=[...(me.bench||[])],i=sq.indexOf(id);
+  if(i>=0){if(selId===id)selId=null;sq.splice(i,1);return save({squad:sq,bench:bn.filter(x=>x!==id),cap:me.cap===id?null:me.cap,...trk()})}
   const p=P(id);if(sq.length>=15)return alert("Squad full (15 players)");
   const ps=sq.map(P).filter(Boolean);
   if(cost(me)+p.price>BUDGET)return alert("Over budget!");
   if(ps.filter(x=>x.pos===p.pos).length>=QUOTA[p.pos])return alert("You already have "+QUOTA[p.pos]+" "+p.pos);
   if(ps.filter(x=>x.dept===p.dept).length>=MAXD)return alert("Max "+MAXD+" players per department");
-  sq.push(id);if(sq.length-bn.length>11)bn.push(id);save({squad:sq,bench:bn})}
-function swap(id){if(locked())return alert(END);const bn=[...(me.bench||[])],i=bn.indexOf(id),st=(me.squad||[]).length-bn.length;
+  sq.push(id);if(sq.length-bn.length>11)bn.push(id);save({squad:sq,bench:bn,...trk()})}
+function swap(id){if(!editable())return alert(END);const bn=[...(me.bench||[])],i=bn.indexOf(id),st=(me.squad||[]).length-bn.length;
   if(i>=0){if(st>=11)return alert("Starting XI is full. Use Swap with to trade places with a starter.");bn.splice(i,1);return save({bench:bn})}
   if(bn.length>=4)return alert("Bench is full. Use Swap with to trade places with a sub.");
   bn.push(id);save({bench:bn,cap:me.cap===id?null:me.cap})}
-function swap2(a,b){if(locked())return alert(END);let bn=[...(me.bench||[])];const ia=bn.indexOf(a)>=0,ib=bn.indexOf(b)>=0;if(ia===ib)return;
+function swap2(a,b){if(!editable())return alert(END);let bn=[...(me.bench||[])];const ia=bn.indexOf(a)>=0,ib=bn.indexOf(b)>=0;if(ia===ib)return;
   const s=ia?b:a,u=ia?a:b;bn=bn.filter(x=>x!==u);bn.push(s);
   const st=(me.squad||[]).filter(id=>!bn.includes(id)).map(P).filter(Boolean),c=k=>st.filter(p=>p.pos===k).length,f=c("DEF")+"-"+c("MID")+"-"+c("FWD");
   const patch={bench:bn,cap:me.cap===s?null:me.cap};if(c("GK")===1&&FORMS.includes(f))patch.form=f;
   selId=null;save(patch)}
-function cap(id){if(locked())return alert(END);if((me.bench||[]).includes(id))return alert("Captain must be in your starting XI");save({cap:id})}
-function setForm(v){if(locked())return alert(END);save({form:v,...arrange(v,me)})}
-function auto(){if(locked())return alert(END);save(arrange(me.form||"4-4-2",me))}
+function cap(id){if(!editable())return alert(END);if((me.bench||[]).includes(id))return alert("Captain must be in your starting XI");save({cap:id})}
+function setForm(v){if(!editable())return alert(END);save({form:v,...arrange(v,me)})}
+function auto(){if(!editable())return alert(END);save(arrange(me.form||"4-4-2",me))}
 function pick(id){selId=(id===null||selId===id)?null:id;render(true)}
 function view(id){if(id===null){viewId=null;return render(true)}const m=mgrs.find(x=>x.id===id);if(!m)return;
   if(!canSee(m))return alert("Squads are revealed to everyone after the deadline.");viewId=id;render(true);window.scrollTo(0,0)}
 function pin(){if($("#pn").value===ADMIN_PIN){admin=true;render(true)}else alert("Wrong PIN")}
+async function openMarket(){const v=$("#mk").value;if(!v)return alert("Pick when the window closes");const t=new Date(v).getTime();if(!(t>Date.now()))return alert("That time has already passed");
+  if(!confirm("Open the transfer window until "+fmt(t)+"? Have you closed the week first?"))return;
+  try{await setDoc(doc(db,"meta","market"),{open:true,until:t})}catch(e){alert("Could not open the window, try again.")}}
+async function closeMarket(){if(!confirm("Close the transfer window now?"))return;try{await setDoc(doc(db,"meta","market"),{open:false,until:0})}catch(e){alert("Could not close the window, try again.")}}
 function medList(){return MED.split(";").map((t,i)=>{const[n,p,pr]=t.split("|");return{id:"medicine-"+i,name:n,dept:"Medicine",pos:p,price:parseFloat(pr),photo:"",g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0}})}
 async function loadMed(){const l=medList().filter(x=>!players.some(p=>p.id===x.id));if(!l.length)return alert("Medicine squad is already loaded.");
   if(!confirm("Add "+l.length+" Medicine players?"))return;const b=writeBatch(db);
   l.forEach(x=>{const{id,...r}=x;b.set(doc(db,"players",id),r)});
   try{await b.commit();alert("Loaded "+l.length+" Medicine players")}catch(e){alert("Could not load, try again.")}}
-async function closeWeek(){const n=weeks.length+1;if(!confirm("Close Week "+n+"? This saves a snapshot of all points and squad selections so far."))return;
-  const pts={},mgr={},sc=selCount();players.forEach(p=>pts[p.id]=pp(p));mgrs.filter(m=>m.name).forEach(m=>mgr[m.id]=score(m));
-  try{await setDoc(doc(db,"weeks","w"+n),{n,pts,mgr,sel:sc.c,mc:sc.n});twk=null;swk=null;alert("Week "+n+" closed")}catch(e){alert("Could not close the week, try again.")}}
-async function delWeek(){const w=lastW();if(!w)return;if(!confirm("Undo the close of Week "+w.n+"?"))return;await deleteDoc(doc(db,"weeks","w"+w.n));twk=null;swk=null}
+async function closeWeek(){const n=weeks.length+1;if(!confirm("Close Week "+n+"? This saves a snapshot of all points so far."))return;
+  const pts={},mgr={};players.forEach(p=>pts[p.id]=pp(p));mgrs.filter(m=>m.name).forEach(m=>mgr[m.id]=score(m));
+  try{await setDoc(doc(db,"weeks","w"+n),{n,pts,mgr});twk=null;alert("Week "+n+" closed")}catch(e){alert("Could not close the week, try again.")}}
+async function delWeek(){const w=lastW();if(!w)return;if(!confirm("Undo the close of Week "+w.n+"?"))return;await deleteDoc(doc(db,"weeks","w"+w.n));twk=null}
 function setTwk(v){twk=v==="live"?"live":parseInt(v);render(true)}
-function setSwk(v){swk=v==="live"?"live":parseInt(v);render(true)}
-async function setDeadline(ms){try{await setDoc(doc(db,"settings","main"),{deadline:new Date(ms).toISOString()},{merge:true});DL=ms;render(true);alert("Squad lock time is now "+fmtDL()+" (Nigeria time)")}catch(e){alert("Could not save the lock time. In Firebase rules, allow read and write on the settings collection.")}}
-function saveDL(){let v=$("#dlin").value;if(!v)return alert("Pick a date and time");if(v.length===16)v+=":00";const t=new Date(v+"+01:00").getTime();if(isNaN(t))return alert("That date is not valid");setDeadline(t)}
-function extDL(min){setDeadline(Math.max(DL,Date.now())+min*60000)}
-function lockNow(){if(confirm("Lock squad selection right now?"))setDeadline(Date.now())}
 async function addP(){const n=$("#an").value.trim(),pr=parseFloat($("#ap").value),d=$("#ad").value;if(!n||!(pr>0))return alert("Fill name and price");
   if(players.some(p=>p.name.trim().toLowerCase()===n.toLowerCase()&&p.dept===d))return alert(n+" already exists in "+d+". Search for them below.");
   let photo="";const f=$("#aph").files[0];if(f){try{photo=await resizeImg(f)}catch(e){return alert("Could not read that photo")}}
@@ -179,14 +185,15 @@ function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";rende
 function render(force){
   const a=$("#app");if(!db||!ready)return;
   const f=document.activeElement;if(!force&&f&&f.tagName==="INPUT"&&a.contains(f))return;
-  const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
+  const tb=[["team","My Team"],["players","Players"],["table","Table"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
   let h=`<div class="tabs">${tb}</div>`;
-  h+=locked()?'<div class="card dl">🔒 Squad selection has closed</div>':`<div class="card dl">⏳ Squad selection closes ${fmtDL()} · ${left()}</div>`;
+  h+=locked()?(marketOpen()?`<div class="card dl">🔄 Transfer window open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
   if(tab==="team"){
     if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`;
     else{const sq=me.squad||[],fm=me.form||"4-4-2",[d,mi,fw]=FM(me),rk=ranking(),mine=rk.find(x=>x.m.id===me.id);
-      const msg=ok(me)?"✅ Squad complete":sq.length<15?"⚠ Pick "+(15-sq.length)+" more player(s). Incomplete squads score 0.":"⚠ "+fm+" needs 1 GK, "+d+" DEF, "+mi+" MID, "+fw+" FWD in your XI. Swap players or tap Auto-set XI.";
-      h+=`<div class="card row"><div class="lf">${avM(me,40)}<div><b>Rank ${mine?mine.rank:"-"} of ${rk.length}</b><div class="mu">${score(me)} pts · +${score(me)-lastM(me.id)} this week</div></div></div><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upMgr(this)"></label></div>`;
+      const msg=ok(me)?"✅ Squad complete":sq.length<15?"⚠ Pick "+(15-sq.length)+" more player(s). Incomplete squads score 0 this week.":"⚠ "+fm+" needs 1 GK, "+d+" DEF, "+mi+" MID, "+fw+" FWD in your XI. Swap players or tap Auto-set XI.";
+      h+=`<div class="card row"><div class="lf">${avM(me,40)}<div><b>Rank ${mine?mine.rank:"-"} of ${rk.length}</b><div class="mu">${score(me)} pts · ${score(me)-lastM(me.id)>=0?"+":""}${score(me)-lastM(me.id)} this week</div></div></div><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upMgr(this)"></label></div>`;
+      if(tracking()){const u=used(me);h+=`<div class="card"><b>Transfers: ${u} used</b><div class="mu">${Math.max(0,FREE-u)} free left · each extra transfer costs −${PEN} pts${u>FREE?" · penalty so far: −"+pen(me)+" pts":""}</div></div>`}
       h+=`<div class="row"><select onchange="setForm(this.value)">${FORMS.map(x=>`<option ${x===fm?"selected":""}>${x}</option>`).join("")}</select><button class="btn p sm" onclick="auto()">Auto-set XI</button></div><div class="mu">${msg}</div>`;
       h+=shotHTML(me,false);
       const sp=selId&&sq.includes(selId)?P(selId):null;
@@ -203,21 +210,11 @@ function render(force){
     if(VM)h+=`<button class="btn sm" onclick="view(null)">← Back to table</button>`+shotHTML(VM,true);
     else{
     const rk=ranking(),pr=prevRanks();
-    h+=`<div class="card"><b>Managers</b><div class="mu">Tap a manager to view their squad${locked()||REVEAL_BEFORE_DEADLINE?"":" (other squads open after the deadline)"}. ▲▼ shows movement since the last closed week.</div>`+(rk.map(x=>{const m=x.m,p0=pr?pr[m.id]:null,mv=p0==null?'<span class="mu">–</span>':p0>x.rank?`<span style="color:#16a34a">▲${p0-x.rank}</span>`:p0<x.rank?`<span style="color:#dc2626">▼${x.rank-p0}</span>`:'<span class="mu">–</span>';
-      return `<div class="row mr" onclick="view('${m.id}')"><span class="lf" style="min-width:0;gap:8px"><b style="width:24px">${x.rank}</b><span style="width:34px;font-size:12px">${mv}</span>${avM(m,32)}<span style="min-width:0"><span>${esc(m.name)}${ok(m)?"":" ⚠"}</span><div class="mu">${esc(m.dept)} · +${x.s-lastM(m.id)} this week</div></span></span><span class="pts">${x.s} ›</span></div>`}).join("")||'<div class="mu">No managers yet</div>')+`<div class="mu">⚠ = incomplete squad (scores 0)</div></div>`;
+    h+=`<div class="card"><b>Managers</b><div class="mu">Tap a manager to view their squad${locked()||REVEAL_BEFORE_DEADLINE?"":" (other squads open after the deadline)"}. ▲▼ shows movement since the last closed week.</div>`+(rk.map(x=>{const m=x.m,p0=pr?pr[m.id]:null,mv=p0==null?'<span class="mu">–</span>':p0>x.rank?`<span style="color:#16a34a">▲${p0-x.rank}</span>`:p0<x.rank?`<span style="color:#dc2626">▼${x.rank-p0}</span>`:'<span class="mu">–</span>',wk=x.s-lastM(m.id);
+      return `<div class="row mr" onclick="view('${m.id}')"><span class="lf" style="min-width:0;gap:8px"><b style="width:24px">${x.rank}</b><span style="width:34px;font-size:12px">${mv}</span>${avM(m,32)}<span style="min-width:0"><span>${esc(m.name)}${ok(m)?"":" ⚠"}</span><div class="mu">${esc(m.dept)} · ${wk>=0?"+":""}${wk} this week</div></span></span><span class="pts">${x.s} ›</span></div>`}).join("")||'<div class="mu">No managers yet</div>')+`<div class="mu">⚠ = incomplete squad (scores 0 this week)</div></div>`;
     const d=DEPTS.map(x=>[x,mgrs.filter(m=>m.dept===x).reduce((t,m)=>t+score(m),0),mgrs.filter(m=>m.dept===x).length]).sort((a,b)=>b[1]-a[1]);
     h+=`<div class="card"><b>Department standings</b>`+d.map((x,i)=>`<div class="row"><span>${i+1}. ${x[0]} <span class="mu">${x[2]} mgrs</span></span><span class="pts">${x[1]}</span></div>`).join("")+`</div>`;
-    h+=`<div class="card"><b>Scoring</b><div class="mu">Goal: GK/DEF 10, MID 8, FWD 6 · Assist 5 · Clean sheet: GK/DEF 6, MID 2 · MOTM 5 · Penalty save 5 · Playing time: full time 2, half time 1 · Captain x2 · Subs do not score</div></div>`}}
-  if(tab==="stats"){
-    const s=swk===null?(weeks.length?weeks.length-1:"live"):swk,lab=s==="live"?"Live week":"Week "+(weeks[s]?weeks[s].n:"");
-    h+=`<select onchange="setSwk(this.value)">${weeks.map((w,i)=>`<option value="${i}" ${s===i?"selected":""}>Week ${w.n}</option>`).join("")}<option value="live" ${s==="live"?"selected":""}>Live (current week)</option></select>`;
-    const hide=s==="live"&&!locked()&&!admin&&!REVEAL_BEFORE_DEADLINE,sd=hide?null:selFor(s);
-    let top=[];if(sd&&sd.n)top=Object.entries(sd.c).map(([id,c])=>({p:P(id),c})).filter(x=>x.p).sort((a,b)=>b.c-a.c||pp(b.p)-pp(a.p)).slice(0,5);
-    const nm=hide?"Selection stats appear after the squad deadline.":(s!=="live"&&!sd)?"Selections were not recorded for this week.":"No squads yet.";
-    h+=`<div class="card"><b>⭐ Most selected player · ${lab}</b>`+(top.length?top.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${av(x.p,i?32:44)}<span><b>${esc(x.p.name)}</b><div class="mu">${x.p.pos} · ${esc(x.p.dept)}</div></span></span><span class="pts">${x.c}/${sd.n} · ${Math.round(x.c/sd.n*100)}%</span></div>`).join(""):`<div class="mu">${nm}</div>`)+`</div>`;
-    const tp=players.map(p=>({p,w:wp(p,s)})).filter(x=>x.w>0).sort((a,b)=>b.w-a.w).slice(0,5);
-    h+=`<div class="card"><b>🔥 Highest points · ${lab}</b>`+(tp.length?tp.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${av(x.p,i?32:44)}<span><b>${esc(x.p.name)}</b><div class="mu">${x.p.pos} · ${esc(x.p.dept)}</div></span></span><span class="pts">+${x.w} pts</span></div>`).join(""):'<div class="mu">No points yet for this week.</div>')+`</div>`;
-  }
+    h+=`<div class="card"><b>Scoring</b><div class="mu">Goal: GK/DEF 10, MID 8, FWD 6 · Assist 5 · Clean sheet: GK/DEF 6, MID 2 · MOTM 5 · Penalty save 5 · Playing time: full time 2, half time 1 · Captain x2 · Subs do not score · Transfers: ${FREE} free per window, −${PEN} pts for each extra</div></div>`}}
   if(tab==="totw"){
     const s=twk===null?(weeks.length?weeks.length-1:"live"):twk;
     h+=`<select onchange="setTwk(this.value)">${weeks.map((w,i)=>`<option value="${i}" ${s===i?"selected":""}>Week ${w.n}</option>`).join("")}<option value="live" ${s==="live"?"selected":""}>Live (current week)</option></select>`;
@@ -226,20 +223,20 @@ function render(force){
     else{const ps={name:"Team of the Week",dept:"",form:t.f,squad:t.xi.map(x=>x.p.id),bench:[],cap:null};
       h+=shotHTML(ps,true,p=>wp(p,s),{sub:(s==="live"?"Live week":"Week "+(weeks[s]?weeks[s].n:""))+" · "+t.f,total:t.t,nobench:true,img:"IMG_5672.jpeg"});
       const ml=mgrs.filter(m=>m.name).map(m=>({m,w:mw(m,s)})).filter(x=>x.w!==null).sort((a,b)=>b.w-a.w).slice(0,5);
-      h+=`<div class="card"><b>Managers of the week</b>`+(ml.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${avM(x.m,28)}${esc(x.m.name)}</span><span class="pts">+${x.w}</span></div>`).join("")||'<div class="mu">No managers yet</div>')+`</div>`}
+      h+=`<div class="card"><b>Managers of the week</b>`+(ml.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${avM(x.m,28)}${esc(x.m.name)}</span><span class="pts">${x.w>=0?"+":""}${x.w}</span></div>`).join("")||'<div class="mu">No managers yet</div>')+`</div>`}
   }
   if(tab==="admin"){
     if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
     else{const nm=players.filter(p=>p.dept==="Medicine").length;
-      h+=`<div class="card"><b>Squad lock time</b><div class="mu">Now: ${fmtDL()} (Nigeria time) · ${locked()?"🔒 locked":"⏳ "+left()}</div><input id="dlin" type="datetime-local" value="${toWAT(DL)}"><div class="row"><button class="btn p sm" onclick="saveDL()">Save lock time</button><button class="btn sm" onclick="lockNow()">Lock now</button></div><div class="bt" style="justify-content:flex-start;margin-top:6px"><button class="btn sm" onclick="extDL(15)">+15 min</button><button class="btn sm" onclick="extDL(30)">+30 min</button><button class="btn sm" onclick="extDL(60)">+1 hour</button></div><div class="mu" style="margin-top:6px">Times are Nigeria time. Changes apply to everyone straight away.</div></div>`;
+      h+=`<div class="card"><b>Transfer market</b><div class="mu">${marketOpen()?"Open until "+fmt(market.until):"Closed"}. Close the week first, then open the window. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next week's stats until the window has closed.</div><div class="mu" style="margin-top:6px">Window closes at:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
+      h+=`<div class="card"><b>Gameweeks</b><div class="mu">${weeks.length} closed. Close a week after you finish entering that week's stats. It banks everyone's points and saves a snapshot for Team of the Week, weekly points and rank movement.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="closeWeek()">Close Week ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Medicine squad</b><div class="mu">${nm} Medicine players loaded. Loading again only adds missing players.</div><button class="btn p" onclick="loadMed()">Load Medicine squad</button></div>`;
-      h+=`<div class="card"><b>Gameweeks</b><div class="mu">${weeks.length} closed. Close a week after you finish entering that week's stats. It saves a snapshot for Team of the Week, weekly points, rank movement and most selected players.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="closeWeek()">Close Week ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Add player</b><input id="an" placeholder="Player name"><select id="ad">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><select id="apos">${POS.map(d=>`<option>${d}</option>`).join("")}</select><input id="ap" type="number" step="0.5" placeholder="Price (£m)"><div class="mu">Photo (optional)</div><input id="aph" type="file" accept="image/*"><button class="btn p" onclick="addP()">Add</button></div>`;
       h+=`<div class="card"><b>Find players</b><div class="mu">Search before adding, to avoid double entry. Stats are TOTALS: G goals, A assists, CS clean sheets, PS penalty saves, MOTM awards, FT full matches, HT half matches, ± extra points. Tap Save stats.</div><input placeholder="Search by name" value="${esc(aq)}" oninput="setAq(this.value)"><div class="row"><select onchange="setAdp(this.value)">${opts(DEPTS,adp)}</select><select onchange="setAf(this.value)">${opts(POS,afp)}</select></div><div class="row"><input type="number" step="0.5" placeholder="Min £m" value="${esc(apmin)}" oninput="setAmin(this.value)"><input type="number" step="0.5" placeholder="Max £m" value="${esc(apmax)}" oninput="setAmax(this.value)"></div><div class="row"><select onchange="setAs(this.value)"><option value="name" ${asort==="name"?"selected":""}>Sort: Name A-Z</option><option value="hi" ${asort==="hi"?"selected":""}>Sort: Price high to low</option><option value="lo" ${asort==="lo"?"selected":""}>Sort: Price low to high</option></select><button class="btn sm" onclick="clearF()">Clear filters</button></div></div><div id="al">${adminList()}</div>`}
   }
   a.innerHTML=h;
 }
 function setTab(k){tab=k;viewId=null;render(true)}function setFlt(v){flt=v;render(true)}function setPos(v){fpos=v;render(true)}
-Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,setSwk,saveDL,extDL,lockNow,loadMed});
+Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket});
 init();
 </script></body></html>
