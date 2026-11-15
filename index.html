@@ -53,7 +53,7 @@ const FREE=3,PEN=2;
 const REVEAL_BEFORE_DEADLINE=false;
 const DEADLINE="2026-11-10T15:20:00+01:00";
 const DL=new Date(DEADLINE).getTime();
-const locked=()=>Date.now()>DL;
+const locked=()=>Date.now()>DL||!!(market&&market.closed===true);
 function lm(t){let m=Math.max(0,Math.floor((t-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
 const fmt=ms=>new Date(ms).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
 const DEPTS=["Pharmacy","Pharmacology","Physiology","MLS","Forensics","Anatomy","Nursing","Biochemistry","Medicine"];
@@ -145,9 +145,9 @@ function view(id){if(id===null){viewId=null;return render(true)}const m=mgrs.fin
   if(!canSee(m))return alert("Squads are revealed to everyone after the deadline.");viewId=id;render(true);window.scrollTo(0,0)}
 function pin(){if($("#pn").value===ADMIN_PIN){admin=true;render(true)}else alert("Wrong PIN")}
 async function openMarket(){const v=$("#mk").value;if(!v)return alert("Pick when the window closes");const t=new Date(v).getTime();if(!(t>Date.now()))return alert("That time has already passed");
-  if(!confirm("Open the transfer window until "+fmt(t)+"? Have you closed the week first?"))return;
-  try{await setDoc(doc(db,"meta","market"),{open:true,until:t})}catch(e){alert("Could not open the window, try again.")}}
-async function closeMarket(){if(!confirm("Close the transfer window now?"))return;try{await setDoc(doc(db,"meta","market"),{open:false,until:0})}catch(e){alert("Could not close the window, try again.")}}
+  if(!confirm("Open squad selection until "+fmt(t)+"? If this is a transfer window, have you closed the week first?"))return;
+  try{await setDoc(doc(db,"meta","market"),{open:true,until:t,closed:false})}catch(e){alert("Could not open it, try again.")}}
+async function closeMarket(){if(!confirm("Close squad selection now? Nobody will be able to change squads."))return;try{await setDoc(doc(db,"meta","market"),{open:false,until:0,closed:true})}catch(e){alert("Could not close it, try again.")}}
 function medList(){return MED.split(";").map((t,i)=>{const[n,p,pr]=t.split("|");return{id:"medicine-"+i,name:n,dept:"Medicine",pos:p,price:parseFloat(pr),photo:"",g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0}})}
 async function loadMed(){const l=medList().filter(x=>!players.some(p=>p.id===x.id));if(!l.length)return alert("Medicine squad is already loaded.");
   if(!confirm("Add "+l.length+" Medicine players?"))return;const b=writeBatch(db);
@@ -185,9 +185,9 @@ function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";rende
 function render(force){
   const a=$("#app");if(!db||!ready)return;
   const f=document.activeElement;if(!force&&f&&f.tagName==="INPUT"&&a.contains(f))return;
-  const tb=[["team","My Team"],["players","Players"],["table","Table"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
+  const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
   let h=`<div class="tabs">${tb}</div>`;
-  h+=locked()?(marketOpen()?`<div class="card dl">🔄 Transfer window open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
+  h+=locked()?(marketOpen()?`<div class="card dl">🔄 Squad selection open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
   if(tab==="team"){
     if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`;
     else{const sq=me.squad||[],fm=me.form||"4-4-2",[d,mi,fw]=FM(me),rk=ranking(),mine=rk.find(x=>x.m.id===me.id);
@@ -215,6 +215,17 @@ function render(force){
     const d=DEPTS.map(x=>[x,mgrs.filter(m=>m.dept===x).reduce((t,m)=>t+score(m),0),mgrs.filter(m=>m.dept===x).length]).sort((a,b)=>b[1]-a[1]);
     h+=`<div class="card"><b>Department standings</b>`+d.map((x,i)=>`<div class="row"><span>${i+1}. ${x[0]} <span class="mu">${x[2]} mgrs</span></span><span class="pts">${x[1]}</span></div>`).join("")+`</div>`;
     h+=`<div class="card"><b>Scoring</b><div class="mu">Goal: GK/DEF 10, MID 8, FWD 6 · Assist 5 · Clean sheet: GK/DEF 6, MID 2 · MOTM 5 · Penalty save 5 · Playing time: full time 2, half time 1 · Captain x2 · Subs do not score · Transfers: ${FREE} free per window, −${PEN} pts for each extra</div></div>`}}
+  if(tab==="stats"){
+    const ms=mgrs.filter(m=>m.name),n=ms.length||1,own={},cp={};
+    ms.forEach(m=>{(m.squad||[]).forEach(id=>own[id]=(own[id]||0)+1);if(m.cap)cp[m.cap]=(cp[m.cap]||0)+1});
+    const top=(o,k)=>Object.entries(o).map(([id,c])=>({p:P(id),c})).filter(x=>x.p).sort((a,b)=>b.c-a.c||pp(b.p)-pp(a.p)).slice(0,k);
+    const rp=(p,t)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${av(p,32)}<span><b>${esc(p.name)}</b><div class="mu">${p.pos} · ${esc(p.dept)}</div></span></span><span class="pts">${t}</span></div>`;
+    const s=weeks.length?weeks.length-1:"live",wl=s==="live"?"This week so far":"Week "+weeks[s].n;
+    const ml=ms.map(m=>({m,w:mw(m,s)})).filter(x=>x.w!==null).sort((a,b)=>b.w-a.w).slice(0,3);
+    h+=`<div class="card"><b>Manager of the week</b><div class="mu">${wl}</div>`+(ml.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${avM(x.m,32)}<span><b>${esc(x.m.name)}</b><div class="mu">${esc(x.m.dept)}</div></span></span><span class="pts">${x.w>=0?"+":""}${x.w} wk · ${score(x.m)} total</span></div>`).join("")||'<div class="mu">No managers yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Most selected players</b><div class="mu">% of managers who own them · total points</div>`+(top(own,8).map(x=>rp(x.p,`${Math.round(x.c/n*100)}% · ${pp(x.p)} pts`)).join("")||'<div class="mu">No squads yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Most captained</b><div class="mu">Managers who made them captain · total points</div>`+(top(cp,5).map(x=>rp(x.p,`${x.c} · ${pp(x.p)} pts`)).join("")||'<div class="mu">No captains yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Top scoring players</b>`+([...players].filter(p=>pp(p)>0).sort((a,b)=>pp(b)-pp(a)).slice(0,5).map(p=>rp(p,pp(p)+" pts")).join("")||'<div class="mu">No points yet</div>')+`</div>`}
   if(tab==="totw"){
     const s=twk===null?(weeks.length?weeks.length-1:"live"):twk;
     h+=`<select onchange="setTwk(this.value)">${weeks.map((w,i)=>`<option value="${i}" ${s===i?"selected":""}>Week ${w.n}</option>`).join("")}<option value="live" ${s==="live"?"selected":""}>Live (current week)</option></select>`;
@@ -228,7 +239,7 @@ function render(force){
   if(tab==="admin"){
     if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
     else{const nm=players.filter(p=>p.dept==="Medicine").length;
-      h+=`<div class="card"><b>Transfer market</b><div class="mu">${marketOpen()?"Open until "+fmt(market.until):"Closed"}. Close the week first, then open the window. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next week's stats until the window has closed.</div><div class="mu" style="margin-top:6px">Window closes at:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
+      h+=`<div class="card"><b>Squad selection & transfer window</b><div class="mu">Status: ${marketOpen()?"Open until "+fmt(market.until):locked()?"Closed":"Open until the deadline, "+fmt(DL)}. For a transfer window, close the week first. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next week's stats until it has closed.</div><div class="mu" style="margin-top:6px">Open until:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
       h+=`<div class="card"><b>Gameweeks</b><div class="mu">${weeks.length} closed. Close a week after you finish entering that week's stats. It banks everyone's points and saves a snapshot for Team of the Week, weekly points and rank movement.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="closeWeek()">Close Week ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Medicine squad</b><div class="mu">${nm} Medicine players loaded. Loading again only adds missing players.</div><button class="btn p" onclick="loadMed()">Load Medicine squad</button></div>`;
       h+=`<div class="card"><b>Add player</b><input id="an" placeholder="Player name"><select id="ad">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><select id="apos">${POS.map(d=>`<option>${d}</option>`).join("")}</select><input id="ap" type="number" step="0.5" placeholder="Price (£m)"><div class="mu">Photo (optional)</div><input id="aph" type="file" accept="image/*"><button class="btn p" onclick="addP()">Add</button></div>`;
