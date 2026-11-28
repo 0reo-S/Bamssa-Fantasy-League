@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Bamssa Penultimate League Fantasy</title>
+<title>Bamssa Fantasy League</title>
 <style>
 :root{--bg:#f3f5fb;--card:#fff;--tx:#0f1b3d;--mu:#5d6a8a;--ac:#1e47c8;--ac2:#e11d2e;--bd:#dbe1f1;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
 @media(prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0b1226;--card:#141d3a;--tx:#eef2ff;--mu:#93a0c4;--bd:#25305a;--ac:#4d7cff;--ac2:#ff4560}}
@@ -15,12 +15,14 @@ h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--mu);font-size:13px;margin-bo
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:8px 0}
 .row{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .mu{color:var(--mu);font-size:12px}.pts{font-weight:700;color:var(--ac)}
-input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+textarea{resize:vertical;min-height:80px}
 .badge{background:var(--ac2);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}
 .sm{padding:5px 9px;font-size:13px}
 .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .g6{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.g6 input{padding:6px 2px;text-align:center;margin:2px 0}
 .hd{display:flex;gap:10px;align-items:center}.hd img{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--ac2)}.dl{border-left:4px solid var(--ac2)}
+.sp{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border:none}
 .ed{border:1px dashed var(--ac);border-radius:10px;padding:8px;margin:8px 0}
 .av{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;object-fit:cover;margin:0 auto;color:#fff;font-weight:700;flex:none;background:#fff}
 .av.ghost{background:#ffffff33;border:2px dashed #ffffffaa;font-size:20px}
@@ -40,127 +42,257 @@ input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10p
 .bench{background:linear-gradient(180deg,#2e9e4f,#278a44);border-radius:12px;margin-top:6px;padding:4px 2px 2px}
 .bench .mu{color:#fff;padding:2px 8px}
 .mr{cursor:pointer;padding:6px 0;border-bottom:1px solid var(--bd)}
+summary{cursor:pointer;margin-top:8px}
 </style></head><body>
-<div class="hd"><img alt="BAMSSA" src="IMG_5672.jpeg"><div><h1>Penultimate League Fantasy</h1>
+<div class="hd"><img alt="BAMSSA" src="IMG_5672.jpeg"><div><h1>Bamssa Fantasy League</h1>
 <div class="sub">Pick 15 players (11 + 4 subs) · choose your formation · £100m · max 3 per department · captain scores double</div></div></div>
 <div id="app">Loading…</div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import{getFirestore,collection,doc,setDoc,addDoc,updateDoc,deleteDoc,onSnapshot,writeBatch}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 const firebaseConfig={apiKey:"AIzaSyBcns1OW82iioMRzdbBPJ2dOmNyRhVhgcQ",authDomain:"bamssa-fantasy-league.firebaseapp.com",projectId:"bamssa-fantasy-league",storageBucket:"bamssa-fantasy-league.firebasestorage.app",messagingSenderId:"644555872989",appId:"1:644555872989:web:be16b65ca48132983a5934"};
-const ADMIN_PIN="2007",BUDGET=100,MAXD=3,END="Squad selection has ended";
-const PC="plPlayers",MC="plManagers";
+const ADMIN_PIN="2007",BUDGET=100,MAXD=3,END="Squad changes are closed right now. Wait for the next transfer window.";
+const FREE=3,PEN=2;
 const REVEAL_BEFORE_DEADLINE=false;
-const DEADLINE="2026-10-24T11:00:00+01:00";
-const DL=DEADLINE?new Date(DEADLINE).getTime():null;
-const locked=()=>DL!==null&&Date.now()>DL;
-function left(){let m=Math.max(0,Math.floor((DL-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
-const DEPTS=["Anatomy","Forensics","Medicine","MLS","Physiology","Pharmacy","Pharmacology"];
-const COACH={Anatomy:"Wale",Forensics:"Adekola",Medicine:"David",MLS:"Oluwanifemi",Pharmacy:"TrexJnr",Pharmacology:"Khalifa"};
-const SQ={
-Anatomy:"Chris GK,Jeff DEF,Emmzy DEF,Fikayo DEF,Jelad DEF,Midex FWD,Isco MID,Kade FWD,Daud MID,Feranmi DEF,Cindy DEF,Tosin GK,Abbey MID,Taiwo DEF,Abdul FWD,Pesh MID,Jugzy DEF",
-Forensics:"Tunmise GK,Samad DEF,Henork DEF,Bright DEF,Olayiwola MID,Samzany MID,Osaka MID,5 Star FWD,Umar FWD,Phenomenal FWD,Horla DEF,Tise DEF,Dreadman DEF,Chris FWD,Lampard Jnr DEF,Nuru Jnr FWD,Ife Jnr MID",
-Medicine:"Kcee DEF,Xenolith DEF,Peco GK,Yummy DEF,Possibility DEF,Juwon DEF,Zebdiel MID,Hemxx MID,Tosin FWD,Enoch MID,Native MID,Kolade DEF,Jay Jay MID,Fredrick FWD,Molan GK,Favour FWD,Ilyas FWD",
-MLS:"Hameed DEF,Shoki FWD,Plus FWD,Leumas FWD,Drummer DEF,Farouk MID,Timothy FWD,Tosin FWD,Wale MID,Paparazzi GK,Ademola DEF,Hussein (200L) DEF,Ridwan DEF,Dia FWD,Charles FWD,Egbon MID,Idris GK",
-Physiology:"Teni GK,Aomi GK,Mayowa DEF,Femi DEF,Dimah MID,Ali DEF,Niffy FWD,Tobi MID,Deunald MID,Joe FWD,Adeniyi FWD,Itami FWD,Sammy FWD,Leke MID,Daniel MID,Bolu FWD,Tomiwa DEF",
-Pharmacy:"Kathir GK,FM FWD,Waheed DEF,Toheeb FWD,Prose DEF,Mhidey FWD,Vivid DEF,Demmie MID,Ebuka DEF,Lopez FWD,Hash MID,Enzo MID,Sammie MID,Tobi MID,Certified MID,Malik FWD,Alfa DEF",
-Pharmacology:"Vizzy V DEF,Silva MID,West Fargo DEF,Sodwaq FWD,Adeboye DEF,Jayden FWD,Koko P DEF,Mubby FWD,Cho bby MID,Dave DEF,Jazzy Jnr MID,David MID,Basit DEF,Gbolahan MID,Richykala MID,Pee Vibez DEF,Neutral GK"};
+const DEADLINE="2026-11-10T15:20:00+01:00";
+const DL=new Date(DEADLINE).getTime();
+const locked=()=>Date.now()>DL||!!(market&&market.closed===true);
+function lm(t){let m=Math.max(0,Math.floor((t-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
+const fmt=ms=>new Date(ms).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
+const DEPTS=["Pharmacy","Pharmacology","Physiology","MLS","Forensics","Anatomy","Nursing","Biochemistry","Medicine"];
+const MED="Big Sam|MID|5.5;Zebdiel|MID|7;Joel|DEF|5;Tito|GK|5;Kcee|DEF|5.5;Sir Khay|DEF|5.5;Chris|MID|7.5;Osbed|DEF|5;Sola|GK|4.5;Anonymity Heart|FWD|6.5;Femi|MID|8;Jadon|FWD|6.5;Maboa|FWD|8;Nephron|FWD|6;Stein|MID|7;Light|MID|5;Smoke|FWD|6;Oriman|FWD|6;Black|DEF|4.5;Hoodie|DEF|4.5";
 const POS=["GK","DEF","MID","FWD"],QUOTA={GK:2,DEF:5,MID:5,FWD:3};
 const FORMS=["3-4-3","3-5-2","4-3-3","4-4-2","4-5-1","5-3-2","5-4-1"];
 const GV={GK:10,DEF:10,MID:8,FWD:6},CSV={GK:6,DEF:6,MID:2,FWD:0};
 const KEYS=["g","a","cs","ps","motm","ft","ht","pts"],LBL=["G","A","CS","PS","MOTM","FT","HT","±"];
-let db,uid,players=[],mgrs=[],me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null;
+let db,uid,players=[],mgrs=[],weeks=[],claims=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null,rcShow=false;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const P=id=>players.find(p=>p.id===id);
-const pp=p=>(p.g||0)*GV[p.pos]+(p.a||0)*5+(p.cs||0)*CSV[p.pos]+(p.ps||0)*5+(p.motm||0)*5+(p.ft||0)*2+(p.ht||0)+(p.pts||0);
+const sv=(p,k)=>(p[k]||0)+(p["w_"+k]||0);
+const pp=p=>sv(p,"g")*GV[p.pos]+sv(p,"a")*5+sv(p,"cs")*CSV[p.pos]+sv(p,"ps")*5+sv(p,"motm")*5+sv(p,"ft")*2+sv(p,"ht")+sv(p,"pts");
 const FM=m=>(m.form||"4-4-2").split("-").map(Number);
 const canSee=m=>m.id===uid||locked()||REVEAL_BEFORE_DEADLINE||admin;
+const marketOpen=()=>!!(market&&market.open&&Date.now()<market.until);
+const editable=()=>!locked()||marketOpen();
+const tracking=()=>locked()&&marketOpen();
+const spOn=()=>!!(sponsor&&sponsor.show);
+const curWin=()=>weeks.length;
+const doneSet=()=>gw&&gw.n===weeks.length+1?(gw.done||{}):{};
+function used(m){return m.tw===curWin()&&m.tb?(m.squad||[]).filter(id=>!m.tb.includes(id)).length:0}
+function pen(m){return Math.max(0,used(m)-FREE)*PEN}
+function trk(){return tracking()&&me.tw!==curWin()&&(me.squad||[]).length>=15?{tw:curWin(),tb:[...(me.squad||[])]}:{}}
 function starters(m){return (m.squad||[]).filter(id=>!(m.bench||[]).includes(id)).map(P).filter(Boolean)}
 function ok(m){const s=starters(m),c=k=>s.filter(p=>p.pos===k).length,[d,mi,f]=FM(m);return (m.squad||[]).length===15&&s.length===11&&c("GK")===1&&c("DEF")===d&&c("MID")===mi&&c("FWD")===f}
-function score(m){return ok(m)?starters(m).reduce((t,p)=>t+pp(p)*(m.cap===p.id?2:1),0):0}
+function base(p){const w=lastW();return w&&w.pts?(w.pts[p.id]||0):0}
+function live(m){return starters(m).reduce((t,p)=>t+(pp(p)-base(p))*(m.cap===p.id?2:1),0)}
+function score(m){return lastM(m.id)+(ok(m)?live(m)-pen(m):0)}
 function cost(m){return (m.squad||[]).reduce((t,id)=>t+(P(id)?P(id).price:0),0)}
 function arrange(form,m){const[d,mi,f]=form.split("-").map(Number),need={GK:1,DEF:d,MID:mi,FWD:f},st=[],bn=[],b0=m.bench||[];
   (m.squad||[]).map(P).filter(Boolean).sort((a,b)=>(b0.includes(a.id)-b0.includes(b.id))||b.price-a.price).forEach(p=>{if(need[p.pos]>0){need[p.pos]--;st.push(p.id)}else bn.push(p.id)});
   return{bench:bn,cap:st.includes(m.cap)?m.cap:null}}
+const lastW=()=>weeks.length?weeks[weeks.length-1]:null;
+function lastM(id){const w=lastW();return w&&w.mgr&&w.mgr[id]!=null?w.mgr[id]:0}
+function wp(p,sel){const cur=sel==="live"?pp(p):(((weeks[sel]||{}).pts||{})[p.id]||0);const pw=sel==="live"?lastW():(sel>0?weeks[sel-1]:null);return cur-(pw&&pw.pts?(pw.pts[p.id]||0):0)}
+function mw(m,sel){let cur;if(sel==="live")cur=score(m);else{const w=weeks[sel];if(!w||!w.mgr||w.mgr[m.id]==null)return null;cur=w.mgr[m.id]}
+  const pw=sel==="live"?lastW():(sel>0?weeks[sel-1]:null);return cur-(pw&&pw.mgr&&pw.mgr[m.id]!=null?pw.mgr[m.id]:0)}
+function ranking(){const r=[...mgrs].filter(m=>m.name).map(m=>({m,s:score(m)})).sort((a,b)=>b.s-a.s);let last=null,rk=0;r.forEach((x,i)=>{if(x.s!==last){rk=i+1;last=x.s}x.rank=rk});return r}
+function prevRanks(){const w=lastW();if(!w||!w.mgr)return null;const e=Object.entries(w.mgr).sort((a,b)=>b[1]-a[1]),o={};let last=null,rk=0;e.forEach(([id,s],i)=>{if(s!==last){rk=i+1;last=s}o[id]=rk});return o}
+function totw(sel){const by=k=>players.filter(p=>p.pos===k).map(p=>({p,w:wp(p,sel)})).sort((a,b)=>b.w-a.w);const G=by("GK"),D=by("DEF"),M=by("MID"),F=by("FWD");let best=null;
+  FORMS.forEach(f=>{const[d,mi,fw]=f.split("-").map(Number);if(G.length<1||D.length<d||M.length<mi||F.length<fw)return;const xi=[G[0],...D.slice(0,d),...M.slice(0,mi),...F.slice(0,fw)],t=xi.reduce((s,x)=>s+x.w,0);if(!best||t>best.t)best={f,xi,t}});return best}
 const bl=()=>{const f=document.activeElement;f&&f.blur&&f.blur()};
 const resizeImg=f=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=160,c=document.createElement("canvas");c.width=c.height=s;const m=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-m)/2,(im.height-m)*0.2,m,m,0,0,s,s);res(c.toDataURL("image/jpeg",0.75))};im.src=e.target.result};r.readAsDataURL(f)});
-const dc=d=>`hsl(${((DEPTS.indexOf(d)+1)*51)%360},60%,42%)`;
+const resizeLogo=f=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{const w=Math.min(400,im.width),h=Math.round(im.height*w/im.width),c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);res(c.toDataURL("image/jpeg",0.85))};im.src=e.target.result};r.readAsDataURL(f)});
+const dc=d=>`hsl(${((DEPTS.indexOf(d)+1)*43)%360},60%,42%)`;
 const ini=n=>n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
 function av(p,s){const st=`width:${s}px;height:${s}px`;return p.photo?`<img class="av" style="${st}" src="${p.photo}" alt="">`:`<div class="av" style="${st};background:${dc(p.dept)};font-size:${Math.round(s*.36)}px">${esc(ini(p.name))}</div>`}
+function avM(m,s){const st=`width:${s}px;height:${s}px;margin:0`;return m.photo?`<img class="av" style="${st}" src="${m.photo}" alt="">`:`<div class="av" style="${st};background:${dc(m.dept)};font-size:${Math.round(s*.36)}px">${esc(ini(m.name||"?"))}</div>`}
 const ghost=`<div class="pl ro"><div class="av ghost" style="width:52px;height:52px">+</div><div class="pn">Empty</div></div>`;
-function pl(p,m,ro){const c=m.cap===p.id;return `<div class="pl ${ro?"ro":""} ${!ro&&selId===p.id?"on":""}" ${ro?"":`onclick="pick('${p.id}')"`}>${c?'<span class="cb">C</span>':""}${av(p,52)}<div class="pn">${esc(p.name)}</div><div class="pt">${pp(p)*(c?2:1)}</div></div>`}
-function shotHTML(m,ro){const sq=m.squad||[],B=(m.bench||[]).map(P).filter(Boolean),S=starters(m),fm=m.form||"4-4-2",[d,mi,fw]=FM(m);
-  const rows=[["GK",1],["DEF",d],["MID",mi],["FWD",fw]].map(([k,n])=>{const ps=S.filter(p=>p.pos===k);let x=ps.map(p=>pl(p,m,ro)).join("");for(let i=ps.length;i<n;i++)x+=ghost;return `<div class="pr">${x}</div>`}).join("");
-  let bn=B.map(p=>pl(p,m,ro)).join("");for(let i=B.length;i<4;i++)bn+=ghost;
-  return `<div class="shot"><div class="sh"><img src="IMG_5672.jpeg" alt=""><div style="flex:1;min-width:0"><b>${esc(m.name)}</b><div class="mu">${esc(m.dept)} · ${fm} · £${(BUDGET-cost(m)).toFixed(1)}m left · ${sq.length}/15</div></div><div class="pts big">${score(m)}</div></div><div class="pitch">${rows}</div><div class="bench"><div class="mu">SUBS</div><div class="pr">${bn}</div></div></div>`}
+function pl(p,m,ro,pfn){const c=m.cap===p.id;return `<div class="pl ${ro?"ro":""} ${!ro&&selId===p.id?"on":""}" ${ro?"":`onclick="pick('${p.id}')"`}>${c?'<span class="cb">C</span>':""}${av(p,52)}<div class="pn">${esc(p.name)}</div><div class="pt">${pfn(p)*(c?2:1)}</div></div>`}
+function shotHTML(m,ro,pfn,cu){pfn=pfn||pp;cu=cu||{};const sq=m.squad||[],B=(m.bench||[]).map(P).filter(Boolean),S=starters(m),fm=m.form||"4-4-2",[d,mi,fw]=FM(m);
+  const rows=[["GK",1],["DEF",d],["MID",mi],["FWD",fw]].map(([k,n])=>{const ps=S.filter(p=>p.pos===k);let x=ps.map(p=>pl(p,m,ro,pfn)).join("");for(let i=ps.length;i<n;i++)x+=ghost;return `<div class="pr">${x}</div>`}).join("");
+  let bn=B.map(p=>pl(p,m,ro,pfn)).join("");for(let i=B.length;i<4;i++)bn+=ghost;
+  const sub=cu.sub||`${esc(m.dept)} · ${fm} · £${(BUDGET-cost(m)).toFixed(1)}m left · ${sq.length}/15`;
+  return `<div class="shot"><div class="sh"><img src="${cu.img||m.photo||"IMG_5672.jpeg"}" alt=""><div style="flex:1;min-width:0"><b>${esc(m.name)}</b><div class="mu">${sub}</div></div><div class="pts big">${cu.total!=null?cu.total:score(m)}</div></div><div class="pitch">${rows}</div>${cu.nobench?"":`<div class="bench"><div class="mu">SUBS</div><div class="pr">${bn}</div></div>`}</div>`}
 async function init(){
   try{
     db=getFirestore(initializeApp(firebaseConfig));
     uid=localStorage.getItem("bfl_uid");if(!uid){uid="u"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);localStorage.setItem("bfl_uid",uid)}
   }catch(e){$("#app").innerHTML='<div class="card">Setup error: check your Firebase config.</div>';return}
   const er=()=>{$("#app").innerHTML='<div class="card">Cannot reach the database. Check Firebase config and rules.</div>'};
-  onSnapshot(collection(db,PC),s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},er);
-  onSnapshot(collection(db,MC),s=>{mgrs=s.docs.map(d=>({id:d.id,...d.data()}));me=mgrs.find(m=>m.id===uid)||null;ready=true;render()},er);
+  onSnapshot(collection(db,"players"),s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},er);
+  onSnapshot(collection(db,"managers"),s=>{mgrs=s.docs.map(d=>({id:d.id,...d.data()}));me=mgrs.find(m=>m.id===uid)||null;ready=true;render()},er);
+  onSnapshot(collection(db,"weeks"),s=>{weeks=s.docs.map(d=>d.data()).sort((a,b)=>a.n-b.n);render()},()=>{});
+  onSnapshot(collection(db,"claims"),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
+  onSnapshot(doc(db,"meta","market"),s=>{market=s.exists()?s.data():null;render()},()=>{});
+  onSnapshot(doc(db,"meta","gw"),s=>{gw=s.exists()?s.data():null;render()},()=>{});
+  onSnapshot(doc(db,"meta","sponsor"),s=>{sponsor=s.exists()?s.data():null;render()},()=>{});
 }
-async function save(patch){try{await setDoc(doc(db,MC,uid),{...(me||{}),...patch})}catch(e){alert("Could not save, try again.")}}
-function join(){if(locked())return alert(END);const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
-function toggle(id){if(locked())return alert(END);const sq=[...(me.squad||[])],bn=[...(me.bench||[])],i=sq.indexOf(id);
-  if(i>=0){if(selId===id)selId=null;sq.splice(i,1);return save({squad:sq,bench:bn.filter(x=>x!==id),cap:me.cap===id?null:me.cap})}
+async function save(patch){try{await setDoc(doc(db,"managers",uid),{...(me||{}),...patch})}catch(e){alert("Could not save, try again.")}}
+function join(){if(!editable())return alert("Squad selection has ended");const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
+async function upMgr(el){const f=el.files[0];if(!f||!me)return;try{const photo=await resizeImg(f);await save({photo})}catch(e){alert("Could not upload photo")}el.value=""}
+function toggleRc(){rcShow=!rcShow;render(true)}
+async function reqClaim(){const sel=$("#rc");if(!sel||!sel.value)return alert("Pick your old team first");const m=mgrs.find(x=>x.id===sel.value);if(!m)return alert("That team was not found");
+  if(!confirm("Request to move \""+m.name+"\" to this phone? The admin has to approve it."))return;
+  try{await setDoc(doc(db,"claims",uid),{mgr:m.id,name:m.name,dept:m.dept,at:Date.now()});rcShow=false;render(true)}catch(e){alert("Could not send the request, try again.")}}
+async function cancelClaim(){try{await deleteDoc(doc(db,"claims",uid))}catch(e){alert("Could not cancel, try again.")}}
+async function approveClaim(cid){const c=claims.find(x=>x.id===cid);if(!c)return;const old=mgrs.find(x=>x.id===c.mgr);if(!old){alert("That team no longer exists.");return deleteDoc(doc(db,"claims",cid))}
+  if(!confirm("Move \""+old.name+"\" to the new phone? Only approve if you have checked it is really them."))return;
+  const{id,...data}=old;try{const b=writeBatch(db);b.set(doc(db,"managers",cid),data);if(cid!==old.id)b.delete(doc(db,"managers",old.id));b.delete(doc(db,"claims",cid));await b.commit();alert("Team moved to the new phone")}catch(e){alert("Could not move the team, try again.")}}
+async function rejectClaim(cid){if(!confirm("Reject this request?"))return;try{await deleteDoc(doc(db,"claims",cid))}catch(e){alert("Could not reject, try again.")}}
+function recoverCard(){const mine=claims.find(c=>c.id===uid);
+  if(mine)return `<div class="card"><b>Recovery requested</b><div class="mu">Waiting for the admin to approve moving "${esc(mine.name)}" to this phone. Refresh the page later.</div><button class="btn sm" style="margin-top:6px" onclick="cancelClaim()">Cancel request</button></div>`;
+  if(!rcShow)return `<div class="card row"><span class="mu">Changed phone?</span><button class="btn sm" onclick="toggleRc()">Recover my team</button></div>`;
+  const l=[...mgrs].filter(m=>m.name&&m.id!==uid).sort((a,b)=>a.name.localeCompare(b.name));
+  return `<div class="card"><b>Recover your team</b><div class="mu" style="margin-top:4px">Pick your old team. The admin will confirm it is you before moving it to this phone.</div><select id="rc">${l.map(m=>`<option value="${m.id}">${esc(m.name)} · ${esc(m.dept)}</option>`).join("")}</select><div class="row"><button class="btn p sm" onclick="reqClaim()">Request recovery</button><button class="btn sm" onclick="toggleRc()">Cancel</button></div></div>`}
+function toggle(id){if(!editable())return alert(END);const sq=[...(me.squad||[])],bn=[...(me.bench||[])],i=sq.indexOf(id);
+  if(i>=0){if(selId===id)selId=null;sq.splice(i,1);return save({squad:sq,bench:bn.filter(x=>x!==id),cap:me.cap===id?null:me.cap,...trk()})}
   const p=P(id);if(sq.length>=15)return alert("Squad full (15 players)");
   const ps=sq.map(P).filter(Boolean);
   if(cost(me)+p.price>BUDGET)return alert("Over budget!");
   if(ps.filter(x=>x.pos===p.pos).length>=QUOTA[p.pos])return alert("You already have "+QUOTA[p.pos]+" "+p.pos);
   if(ps.filter(x=>x.dept===p.dept).length>=MAXD)return alert("Max "+MAXD+" players per department");
-  sq.push(id);if(sq.length-bn.length>11)bn.push(id);save({squad:sq,bench:bn})}
-function swap(id){if(locked())return alert(END);const bn=[...(me.bench||[])],i=bn.indexOf(id),st=(me.squad||[]).length-bn.length;
+  sq.push(id);if(sq.length-bn.length>11)bn.push(id);save({squad:sq,bench:bn,...trk()})}
+function swap(id){if(!editable())return alert(END);const bn=[...(me.bench||[])],i=bn.indexOf(id),st=(me.squad||[]).length-bn.length;
   if(i>=0){if(st>=11)return alert("Starting XI is full. Use Swap with to trade places with a starter.");bn.splice(i,1);return save({bench:bn})}
   if(bn.length>=4)return alert("Bench is full. Use Swap with to trade places with a sub.");
   bn.push(id);save({bench:bn,cap:me.cap===id?null:me.cap})}
-function swap2(a,b){if(locked())return alert(END);let bn=[...(me.bench||[])];const ia=bn.indexOf(a)>=0,ib=bn.indexOf(b)>=0;if(ia===ib)return;
+function swap2(a,b){if(!editable())return alert(END);let bn=[...(me.bench||[])];const ia=bn.indexOf(a)>=0,ib=bn.indexOf(b)>=0;if(ia===ib)return;
   const s=ia?b:a,u=ia?a:b;bn=bn.filter(x=>x!==u);bn.push(s);
   const st=(me.squad||[]).filter(id=>!bn.includes(id)).map(P).filter(Boolean),c=k=>st.filter(p=>p.pos===k).length,f=c("DEF")+"-"+c("MID")+"-"+c("FWD");
   const patch={bench:bn,cap:me.cap===s?null:me.cap};if(c("GK")===1&&FORMS.includes(f))patch.form=f;
   selId=null;save(patch)}
-function cap(id){if(locked())return alert(END);if((me.bench||[]).includes(id))return alert("Captain must be in your starting XI");save({cap:id})}
-function setForm(v){if(locked())return alert(END);save({form:v,...arrange(v,me)})}
-function auto(){if(locked())return alert(END);save(arrange(me.form||"4-4-2",me))}
+function cap(id){if(!editable())return alert(END);if((me.bench||[]).includes(id))return alert("Captain must be in your starting XI");save({cap:id})}
+function setForm(v){if(!editable())return alert(END);save({form:v,...arrange(v,me)})}
+function auto(){if(!editable())return alert(END);save(arrange(me.form||"4-4-2",me))}
 function pick(id){selId=(id===null||selId===id)?null:id;render(true)}
 function view(id){if(id===null){viewId=null;return render(true)}const m=mgrs.find(x=>x.id===id);if(!m)return;
   if(!canSee(m))return alert("Squads are revealed to everyone after the deadline.");viewId=id;render(true);window.scrollTo(0,0)}
 function pin(){if($("#pn").value===ADMIN_PIN){admin=true;render(true)}else alert("Wrong PIN")}
-function seedList(){const out=[];Object.entries(SQ).forEach(([d,s])=>s.split(",").forEach((t,i)=>{t=t.trim();const k=t.lastIndexOf(" ");out.push({id:(d+"-"+i).toLowerCase(),name:t.slice(0,k),dept:d,pos:t.slice(k+1),price:5,photo:"",g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0})}));return out}
-async function loadSquads(){const l=seedList().filter(x=>!players.some(p=>p.id===x.id));if(!l.length)return alert("All squad lists are already loaded.");
-  if(!confirm("Add "+l.length+" players?"))return;let b=writeBatch(db),n=0;
-  for(const x of l){const{id,...r}=x;b.set(doc(db,PC,id),r);if(++n%400===0){await b.commit();b=writeBatch(db)}}
-  await b.commit();alert("Loaded "+l.length+" players")}
+async function setSponsor(v){try{await setDoc(doc(db,"meta","sponsor"),{show:v},{merge:true})}catch(e){alert("Could not save, try again.")}}
+async function upSponsorLogo(el){const f=el.files[0];if(!f)return;try{const logo=await resizeLogo(f);await setDoc(doc(db,"meta","sponsor"),{logo},{merge:true})}catch(e){alert("Could not upload the logo, try again.")}el.value=""}
+async function rmSponsorLogo(){try{await setDoc(doc(db,"meta","sponsor"),{logo:""},{merge:true})}catch(e){alert("Could not save, try again.")}}
+async function saveSponsorText(){const prizes=$("#sprz").value.trim();bl();try{await setDoc(doc(db,"meta","sponsor"),{prizes},{merge:true});alert("Prizes saved")}catch(e){alert("Could not save, try again.")}}
+async function openMarket(){const v=$("#mk").value;if(!v)return alert("Pick when the window closes");const t=new Date(v).getTime();if(!(t>Date.now()))return alert("That time has already passed");
+  if(!confirm("Open squad selection until "+fmt(t)+"? If this is a transfer window, have you closed the gameweek first?"))return;
+  try{await setDoc(doc(db,"meta","market"),{open:true,until:t,closed:false})}catch(e){alert("Could not open it, try again.")}}
+async function closeMarket(){if(!confirm("Close squad selection now? Nobody will be able to change squads."))return;try{await setDoc(doc(db,"meta","market"),{open:false,until:0,closed:true})}catch(e){alert("Could not close it, try again.")}}
+function medList(){return MED.split(";").map((t,i)=>{const[n,p,pr]=t.split("|");return{id:"medicine-"+i,name:n,dept:"Medicine",pos:p,price:parseFloat(pr),photo:"",g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0}})}
+async function loadMed(){const l=medList().filter(x=>!players.some(p=>p.id===x.id));if(!l.length)return alert("Medicine squad is already loaded.");
+  if(!confirm("Add "+l.length+" Medicine players?"))return;const b=writeBatch(db);
+  l.forEach(x=>{const{id,...r}=x;b.set(doc(db,"players",id),r)});
+  try{await b.commit();alert("Loaded "+l.length+" Medicine players")}catch(e){alert("Could not load, try again.")}}
+async function toggleDone(d){if(!admin)return;const cur={...doneSet()};cur[d]=!cur[d];try{await setDoc(doc(db,"meta","gw"),{n:weeks.length+1,done:cur})}catch(e){alert("Could not save, try again.")}}
+async function closeWeek(){const n=weeks.length+1,dn=doneSet(),miss=DEPTS.filter(d=>!dn[d]);
+  if(miss.length){if(!confirm(miss.length+" department(s) not ticked as played: "+miss.join(", ")+". Close Gameweek "+n+" anyway?"))return}
+  else if(!confirm("Close Gameweek "+n+"? This banks everyone's points and resets the weekly stat boxes."))return;
+  const pts={},mgr={},ws={};
+  players.forEach(p=>{pts[p.id]=pp(p);const o={};KEYS.forEach(k=>{if(p["w_"+k])o[k]=p["w_"+k]});if(Object.keys(o).length)ws[p.id]=o});
+  mgrs.filter(m=>m.name).forEach(m=>mgr[m.id]=score(m));
+  try{const b=writeBatch(db);b.set(doc(db,"weeks","w"+n),{n,pts,mgr,ws});
+    Object.entries(ws).forEach(([id,o])=>{const p=P(id),u={};Object.entries(o).forEach(([k,v])=>{u[k]=(p[k]||0)+v;u["w_"+k]=0});b.update(doc(db,"players",id),u)});
+    b.set(doc(db,"meta","gw"),{n:n+1,done:{}});await b.commit();twk=null;alert("Gameweek "+n+" closed")}catch(e){alert("Could not close the gameweek, try again.")}}
+async function delWeek(){const w=lastW();if(!w)return;if(!confirm("Undo the close of Gameweek "+w.n+"? Only do this right after closing. It puts that gameweek's stats back into the weekly boxes."))return;
+  try{const b=writeBatch(db);b.delete(doc(db,"weeks","w"+w.n));
+    Object.entries(w.ws||{}).forEach(([id,o])=>{const p=P(id);if(!p)return;const u={};Object.entries(o).forEach(([k,v])=>{u[k]=(p[k]||0)-v;u["w_"+k]=v});b.update(doc(db,"players",id),u)});
+    b.set(doc(db,"meta","gw"),{n:w.n,done:{}});await b.commit();twk=null}catch(e){alert("Could not undo, try again.")}}
+function setTwk(v){twk=v==="live"?"live":parseInt(v);render(true)}
 async function addP(){const n=$("#an").value.trim(),pr=parseFloat($("#ap").value),d=$("#ad").value;if(!n||!(pr>0))return alert("Fill name and price");
   if(players.some(p=>p.name.trim().toLowerCase()===n.toLowerCase()&&p.dept===d))return alert(n+" already exists in "+d+". Search for them below.");
   let photo="";const f=$("#aph").files[0];if(f){try{photo=await resizeImg(f)}catch(e){return alert("Could not read that photo")}}
-  bl();await addDoc(collection(db,PC),{name:n,dept:d,pos:$("#apos").value,price:pr,photo,g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0});$("#an").value="";$("#aph").value=""}
-async function upPhoto(id,el){const f=el.files[0];if(!f)return;try{const photo=await resizeImg(f);await updateDoc(doc(db,PC,id),{photo})}catch(e){alert("Could not upload photo")}el.value=""}
-async function rmPhoto(id){await updateDoc(doc(db,PC,id),{photo:""})}
-async function saveStats(id){const o={};KEYS.forEach(k=>o[k]=parseFloat($("#"+k+id).value)||0);bl();await updateDoc(doc(db,PC,id),o)}
+  bl();await addDoc(collection(db,"players"),{name:n,dept:d,pos:$("#apos").value,price:pr,photo,g:0,a:0,cs:0,ps:0,motm:0,ft:0,ht:0,pts:0});$("#an").value="";$("#aph").value=""}
+async function upPhoto(id,el){const f=el.files[0];if(!f)return;try{const photo=await resizeImg(f);await updateDoc(doc(db,"players",id),{photo})}catch(e){alert("Could not upload photo")}el.value=""}
+async function rmPhoto(id){await updateDoc(doc(db,"players",id),{photo:""})}
+async function saveStats(id){const o={};KEYS.forEach(k=>o["w_"+k]=parseFloat($("#w_"+k+"_"+id).value)||0);bl();await updateDoc(doc(db,"players",id),o)}
+async function saveTotals(id){const o={};KEYS.forEach(k=>o[k]=parseFloat($("#t_"+k+"_"+id).value)||0);bl();await updateDoc(doc(db,"players",id),o)}
 function editP(id){editId=id;render(true)}
 function cancelEdit(){editId=null;render(true)}
 async function saveEdit(id){const n=$("#en"+id).value.trim(),pr=parseFloat($("#ep"+id).value);if(!n||!(pr>0))return alert("Fill name and price");bl();
-  await updateDoc(doc(db,PC,id),{name:n,dept:$("#ed"+id).value,pos:$("#eps"+id).value,price:pr});editId=null;render(true)}
-async function delP(id){if(confirm("Delete player?"))await deleteDoc(doc(db,PC,id))}
-function filtered(){const q=aq.trim().toLowerCase(),lo=parseFloat(apmin),hi=parseFloat(apmax);
-  return players.filter(p=>(adp==="All"||p.dept===adp)&&(afp==="All"||p.pos===afp)&&(!q||p.name.toLowerCase().includes(q))&&(isNaN(lo)||p.price>=lo)&&(isNaN(hi)||p.price<=hi))
-    .sort((a,b)=>asort==="hi"?b.price-a.price:asort==="lo"?a.price-b.price:a.name.localeCompare(b.name))}
-async function bulkPrice(){const pr=parseFloat($("#bp").value);if(!(pr>0))return alert("Type a price first");const l=filtered();if(!l.length)return alert("No players in the list");
-  if(!confirm("Set £"+pr+"m for these "+l.length+" players?"))return;let b=writeBatch(db),n=0;
-  for(const p of l){b.update(doc(db,PC,p.id),{price:pr});if(++n%400===0){await b.commit();b=writeBatch(db)}}
-  await b.commit();bl()}
-function pc(p,btn){return `<div class="card row"><div class="lf">${av(p,40)}<div><b>${esc(p.name)}</b> <span class="mu">${p.pos} · ${esc(p.dept)}</span><div class="mu">£${p.price}m · ${p.g||0}G ${p.a||0}A ${p.cs||0}CS ${p.ps||0}PS ${p.motm||0}MOTM ${p.ft||0}FT ${p.ht||0}HT · <span class="pts">${pp(p)} pts</span></div></div></div>${btn}</div>`}
+  await updateDoc(doc(db,"players",id),{name:n,dept:$("#ed"+id).value,pos:$("#eps"+id).value,price:pr});editId=null;render(true)}
+async function delP(id){if(confirm("Delete player?"))await deleteDoc(doc(db,"players",id))}
+function pc(p,btn){return `<div class="card row"><div class="lf">${av(p,40)}<div><b>${esc(p.name)}</b> <span class="mu">${p.pos} · ${esc(p.dept)}</span><div class="mu">£${p.price}m · ${sv(p,"g")}G ${sv(p,"a")}A ${sv(p,"cs")}CS ${sv(p,"ps")}PS ${sv(p,"motm")}MOTM ${sv(p,"ft")}FT ${sv(p,"ht")}HT · <span class="pts">${pp(p)} pts</span></div></div></div>${btn}</div>`}
 function opts(list,sel){return `<option>All</option>`+list.map(d=>`<option ${sel===d?"selected":""}>${d}</option>`).join("")}
 function sel(list,val){return list.map(d=>`<option ${val===d?"selected":""}>${d}</option>`).join("")}
-function adminCard(p){return `<div class="card"><div class="row"><div class="lf">${av(p,40)}<b>${esc(p.name)}</b></div><span class="mu">${p.pos} · ${esc(p.dept)} · £${p.price}m · ${pp(p)} pts</span></div>${editId===p.id?`<div class="ed"><div class="mu">Edit details</div><input id="en${p.id}" value="${esc(p.name)}" placeholder="Name"><select id="ed${p.id}">${sel(DEPTS,p.dept)}</select><select id="eps${p.id}">${sel(POS,p.pos)}</select><input id="ep${p.id}" type="number" step="0.5" value="${p.price}" placeholder="Price (£m)"><div class="row"><button class="btn p sm" onclick="saveEdit('${p.id}')">Save details</button><button class="btn sm" onclick="cancelEdit()">Cancel</button></div></div>`:""}<div class="g6">${KEYS.map((k,i)=>`<label class="mu">${LBL[i]}<input id="${k}${p.id}" type="number" value="${p[k]||0}"></label>`).join("")}</div><div class="row"><button class="btn p sm" onclick="saveStats('${p.id}')">Save stats</button><div class="bt"><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upPhoto('${p.id}',this)"></label>${p.photo?`<button class="btn sm" onclick="rmPhoto('${p.id}')">No photo</button>`:""}<button class="btn sm" onclick="editP('${p.id}')">Edit details</button><button class="btn sm" onclick="delP('${p.id}')">✕ Delete</button></div></div></div>`}
-function adminList(){const l=filtered();return `<div class="mu">Showing ${l.length} of ${players.length}</div>`+(l.map(adminCard).join("")||'<div class="mu">No players match.</div>')}
+function adminCard(p){return `<div class="card"><div class="row"><div class="lf">${av(p,40)}<b>${esc(p.name)}</b></div><span class="mu">${p.pos} · ${esc(p.dept)} · £${p.price}m · ${pp(p)} pts</span></div>${editId===p.id?`<div class="ed"><div class="mu">Edit details</div><input id="en${p.id}" value="${esc(p.name)}" placeholder="Name"><select id="ed${p.id}">${sel(DEPTS,p.dept)}</select><select id="eps${p.id}">${sel(POS,p.pos)}</select><input id="ep${p.id}" type="number" step="0.5" value="${p.price}" placeholder="Price (£m)"><div class="row"><button class="btn p sm" onclick="saveEdit('${p.id}')">Save details</button><button class="btn sm" onclick="cancelEdit()">Cancel</button></div></div>`:""}<div class="mu" style="margin-top:6px">This gameweek</div><div class="g6">${KEYS.map((k,i)=>`<label class="mu">${LBL[i]}<input id="w_${k}_${p.id}" type="number" value="${p["w_"+k]||0}"></label>`).join("")}</div><details><summary class="mu">Banked totals (from closed gameweeks)</summary><div class="g6">${KEYS.map((k,i)=>`<label class="mu">${LBL[i]}<input id="t_${k}_${p.id}" type="number" value="${p[k]||0}"></label>`).join("")}</div><button class="btn sm" onclick="saveTotals('${p.id}')">Save totals</button></details><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="saveStats('${p.id}')">Save gameweek</button><div class="bt"><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upPhoto('${p.id}',this)"></label>${p.photo?`<button class="btn sm" onclick="rmPhoto('${p.id}')">No photo</button>`:""}<button class="btn sm" onclick="editP('${p.id}')">Edit details</button><button class="btn sm" onclick="delP('${p.id}')">✕ Delete</button></div></div></div>`}
+function adminList(){const q=aq.trim().toLowerCase(),lo=parseFloat(apmin),hi=parseFloat(apmax);
+  const l=players.filter(p=>(adp==="All"||p.dept===adp)&&(afp==="All"||p.pos===afp)&&(!q||p.name.toLowerCase().includes(q))&&(isNaN(lo)||p.price>=lo)&&(isNaN(hi)||p.price<=hi))
+    .sort((a,b)=>asort==="hi"?b.price-a.price:asort==="lo"?a.price-b.price:a.name.localeCompare(b.name));
+  return `<div class="mu">Showing ${l.length} of ${players.length}</div>`+(l.map(adminCard).join("")||'<div class="mu">No players match.</div>')}
 function refresh(){const e=$("#al");if(e)e.innerHTML=adminList()}
 function setAq(v){aq=v;refresh()}function setAdp(v){adp=v;refresh()}function setAf(v){afp=v;refresh()}
 function setAmin(v){apmin=v;refresh()}function setAmax(v){apmax=v;refresh()}function setAs(v){asort=v;refresh()}
 function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";render(true)}
 function render(force){
   const a=$("#app");if(!db||!ready)return;
-  const f=document.activeEl
+  const f=document.activeElement;if(!force&&f&&(f.tagName==="INPUT"||f.tagName==="TEXTAREA"||f.id==="rc")&&a.contains(f))return;
+  const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
+  let h=`<div class="tabs">${tb}</div>`;
+  h+=locked()?(marketOpen()?`<div class="card dl">🔄 Squad selection open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
+  if(spOn())h+=`<div class="card sp"><div class="lf">${sponsor.logo?`<img src="${sponsor.logo}" alt="" style="width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;flex:none">`:""}<div><b>🍽 Rewards by The Platter Bistro &amp; Grills</b><div style="font-size:13px;opacity:.95">The top 5 managers on the table win meals. Pick wisely!</div></div></div></div>`;
+  h+=`<div class="mu" style="margin:-2px 2px 6px">Gameweek ${weeks.length+1} · ${Object.values(doneSet()).filter(Boolean).length}/${DEPTS.length} departments played</div>`;
+  if(tab==="team"){
+    if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`+recoverCard();
+    else{const sq=me.squad||[],fm=me.form||"4-4-2",[d,mi,fw]=FM(me),rk=ranking(),mine=rk.find(x=>x.m.id===me.id);
+      const msg=ok(me)?"✅ Squad complete":sq.length<15?"⚠ Pick "+(15-sq.length)+" more player(s). Incomplete squads score 0.":"⚠ "+fm+" needs 1 GK, "+d+" DEF, "+mi+" MID, "+fw+" FWD in your XI. Swap players or tap Auto-set XI.";
+      if(sq.length===0)h+=recoverCard();
+      h+=`<div class="card row"><div class="lf">${avM(me,40)}<div><b>Rank ${mine?mine.rank:"-"} of ${rk.length}</b><div class="mu">${score(me)} pts · ${score(me)-lastM(me.id)>=0?"+":""}${score(me)-lastM(me.id)} this gameweek</div></div></div><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upMgr(this)"></label></div>`;
+      if(tracking()&&me.tw===curWin()){const u=used(me);h+=`<div class="card"><b>Transfers: ${u} used</b><div class="mu">${Math.max(0,FREE-u)} free left · each extra transfer costs −${PEN} pts${u>FREE?" · penalty so far: −"+pen(me)+" pts":""}</div></div>`}
+      h+=`<div class="row"><select onchange="setForm(this.value)">${FORMS.map(x=>`<option ${x===fm?"selected":""}>${x}</option>`).join("")}</select><button class="btn p sm" onclick="auto()">Auto-set XI</button></div><div class="mu">${msg}</div>`;
+      h+=shotHTML(me,false);
+      const sp=selId&&sq.includes(selId)?P(selId):null;
+      if(sp){const onb=(me.bench||[]).includes(sp.id),oth=sq.map(P).filter(Boolean).filter(x=>(me.bench||[]).includes(x.id)!==onb);
+        h+=`<div class="card"><b>${esc(sp.name)}</b> <span class="mu">${sp.pos} · ${esc(sp.dept)} · £${sp.price}m · ${pp(sp)} pts</span><div class="bt" style="justify-content:flex-start;margin-top:6px">${onb?"":`<button class="btn sm p" onclick="cap('${sp.id}')">Captain</button>`}<button class="btn sm" onclick="swap('${sp.id}')">${onb?"Start":"Bench"}</button><button class="btn sm" onclick="toggle('${sp.id}')">Remove</button><button class="btn sm" onclick="pick(null)">Close</button></div>${oth.length?`<div class="mu" style="margin-top:8px">Swap with ${onb?"a starter":"a sub"}:</div><div class="bt" style="justify-content:flex-start;margin-top:4px">${oth.map(x=>`<button class="btn sm" onclick="swap2('${sp.id}','${x.id}')">⇄ ${esc(x.name)} (${x.pos})</button>`).join("")}</div>`:""}</div>`}
+      else h+=`<div class="mu">Tap a player on the pitch to set captain, swap or remove.</div>`}
+  }
+  if(tab==="players"){
+    h+=`<div class="row"><select onchange="setFlt(this.value)">${opts(DEPTS,flt)}</select><select onchange="setPos(this.value)">${opts(POS,fpos)}</select></div>`;
+    const l=players.filter(p=>(flt==="All"||p.dept===flt)&&(fpos==="All"||p.pos===fpos)).sort((a,b)=>b.price-a.price);
+    h+=l.map(p=>{const inn=me&&(me.squad||[]).includes(p.id);return pc(p,me?`<button class="btn sm ${inn?"":"p"}" onclick="toggle('${p.id}')">${inn?"Remove":"Add"}</button>`:"")}).join("")||'<div class="mu">No players yet. The admin adds them.</div>'}
+  if(tab==="table"){
+    const VM=viewId?mgrs.find(x=>x.id===viewId):null;
+    if(VM)h+=`<button class="btn sm" onclick="view(null)">← Back to table</button>`+shotHTML(VM,true);
+    else{
+    const rk=ranking(),pr=prevRanks();
+    if(spOn()&&sponsor.prizes)h+=`<div class="card"><b>🍽 Prizes from The Platter</b><div class="mu" style="white-space:pre-line;margin-top:4px">${esc(sponsor.prizes)}</div></div>`;
+    h+=`<div class="card"><b>Managers</b><div class="mu">Tap a manager to view their squad${locked()||REVEAL_BEFORE_DEADLINE?"":" (other squads open after the deadline)"}. ▲▼ shows movement since the last closed gameweek.${spOn()?" Top 5 win meals from The Platter 🍽.":""}</div>`+(rk.map(x=>{const m=x.m,p0=pr?pr[m.id]:null,mv=p0==null?'<span class="mu">–</span>':p0>x.rank?`<span style="color:#16a34a">▲${p0-x.rank}</span>`:p0<x.rank?`<span style="color:#dc2626">▼${x.rank-p0}</span>`:'<span class="mu">–</span>',wk=x.s-lastM(m.id);
+      return `<div class="row mr" onclick="view('${m.id}')"><span class="lf" style="min-width:0;gap:8px"><b style="min-width:${spOn()?44:24}px;white-space:nowrap">${x.rank}${spOn()&&x.rank<=5?" 🍽":""}</b><span style="width:34px;font-size:12px">${mv}</span>${avM(m,32)}<span style="min-width:0"><span>${esc(m.name)}${ok(m)?"":" ⚠"}</span><div class="mu">${esc(m.dept)} · ${wk>=0?"+":""}${wk} this gameweek</div></span></span><span class="pts">${x.s} ›</span></div>`}).join("")||'<div class="mu">No managers yet</div>')+`<div class="mu">⚠ = incomplete squad (scores 0)</div></div>`;
+    const d=DEPTS.map(x=>[x,mgrs.filter(m=>m.dept===x).reduce((t,m)=>t+score(m),0),mgrs.filter(m=>m.dept===x).length]).sort((a,b)=>b[1]-a[1]);
+    h+=`<div class="card"><b>Department standings</b>`+d.map((x,i)=>`<div class="row"><span>${i+1}. ${x[0]} <span class="mu">${x[2]} mgrs</span></span><span class="pts">${x[1]}</span></div>`).join("")+`</div>`;
+    h+=`<div class="card"><b>Scoring</b><div class="mu">Goal: GK/DEF 10, MID 8, FWD 6 · Assist 5 · Clean sheet: GK/DEF 6, MID 2 · MOTM 5 · Penalty save 5 · Playing time: full time 2, half time 1 · Captain x2 · Subs do not score · Transfers: ${FREE} free per window, −${PEN} pts for each extra</div></div>`}}
+  if(tab==="stats"){
+    const ms=mgrs.filter(m=>m.name),n=ms.length||1,own={},cp={};
+    ms.forEach(m=>{(m.squad||[]).forEach(id=>own[id]=(own[id]||0)+1);if(m.cap)cp[m.cap]=(cp[m.cap]||0)+1});
+    const top=(o,k)=>Object.entries(o).map(([id,c])=>({p:P(id),c})).filter(x=>x.p).sort((a,b)=>b.c-a.c||pp(b.p)-pp(a.p)).slice(0,k);
+    const rp=(p,t)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${av(p,32)}<span><b>${esc(p.name)}</b><div class="mu">${p.pos} · ${esc(p.dept)}</div></span></span><span class="pts">${t}</span></div>`;
+    const s=weeks.length?weeks.length-1:"live",wl=s==="live"?"This gameweek so far":"Gameweek "+weeks[s].n;
+    const ml=ms.map(m=>({m,w:mw(m,s)})).filter(x=>x.w!==null).sort((a,b)=>b.w-a.w).slice(0,3);
+    h+=`<div class="card"><b>Manager of the week</b><div class="mu">${wl}</div>`+(ml.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${avM(x.m,32)}<span><b>${esc(x.m.name)}</b><div class="mu">${esc(x.m.dept)}</div></span></span><span class="pts">${x.w>=0?"+":""}${x.w} wk · ${score(x.m)} total</span></div>`).join("")||'<div class="mu">No managers yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Most selected players</b><div class="mu">% of managers who own them · total points</div>`+(top(own,8).map(x=>rp(x.p,`${Math.round(x.c/n*100)}% · ${pp(x.p)} pts`)).join("")||'<div class="mu">No squads yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Most captained</b><div class="mu">Managers who made them captain · total points</div>`+(top(cp,5).map(x=>rp(x.p,`${x.c} · ${pp(x.p)} pts`)).join("")||'<div class="mu">No captains yet</div>')+`</div>`;
+    h+=`<div class="card"><b>Top scoring players</b>`+([...players].filter(p=>pp(p)>0).sort((a,b)=>pp(b)-pp(a)).slice(0,5).map(p=>rp(p,pp(p)+" pts")).join("")||'<div class="mu">No points yet</div>')+`</div>`}
+  if(tab==="totw"){
+    const s=twk===null?(weeks.length?weeks.length-1:"live"):twk;
+    h+=`<select onchange="setTwk(this.value)">${weeks.map((w,i)=>`<option value="${i}" ${s===i?"selected":""}>Gameweek ${w.n}</option>`).join("")}<option value="live" ${s==="live"?"selected":""}>Live (current gameweek)</option></select>`;
+    const t=totw(s);
+    if(!t||t.t<=0)h+=`<div class="card"><b>No points yet</b><div class="mu">Team of the Week appears once players have points for this gameweek.</div></div>`;
+    else{const ps={name:"Team of the Week",dept:"",form:t.f,squad:t.xi.map(x=>x.p.id),bench:[],cap:null};
+      h+=shotHTML(ps,true,p=>wp(p,s),{sub:(s==="live"?"Live gameweek":"Gameweek "+(weeks[s]?weeks[s].n:""))+" · "+t.f,total:t.t,nobench:true,img:"IMG_5672.jpeg"});
+      const ml=mgrs.filter(m=>m.name).map(m=>({m,w:mw(m,s)})).filter(x=>x.w!==null).sort((a,b)=>b.w-a.w).slice(0,5);
+      h+=`<div class="card"><b>Managers of the week</b>`+(ml.map((x,i)=>`<div class="row" style="margin-top:6px"><span class="lf" style="gap:8px">${i+1}. ${avM(x.m,28)}${esc(x.m.name)}</span><span class="pts">${x.w>=0?"+":""}${x.w}</span></div>`).join("")||'<div class="mu">No managers yet</div>')+`</div>`}
+  }
+  if(tab==="admin"){
+    if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
+    else{const nm=players.filter(p=>p.dept==="Medicine").length,dn=doneSet();
+      h+=`<div class="card"><b>Recovery requests (${claims.length})</b><div class="mu">A manager changed phone and wants their team moved. Check on WhatsApp that it is really them before you approve.</div>`+(claims.map(c=>`<div class="row" style="margin-top:8px"><span><b>${esc(c.name)}</b><div class="mu">${esc(c.dept||"")} · new phone …${esc(c.id.slice(-4))}</div></span><span class="bt"><button class="btn p sm" onclick="approveClaim('${c.id}')">Approve</button><button class="btn sm" onclick="rejectClaim('${c.id}')">Reject</button></span></div>`).join("")||'<div class="mu" style="margin-top:6px">No requests</div>')+`</div>`;
+      h+=`<div class="card"><b>Sponsor banner (The Platter)</b><div class="mu">Status: ${spOn()?"Showing to everyone":"Hidden"}. It also puts a 🍽 beside the top 5 on the Table.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="setSponsor(true)">Show banner</button><button class="btn sm" onclick="setSponsor(false)">Hide banner</button></div><div class="row" style="margin-top:8px"><label class="btn sm">🖼 Upload logo<input type="file" accept="image/*" style="display:none" onchange="upSponsorLogo(this)"></label>${sponsor&&sponsor.logo?`<span class="lf"><img src="${sponsor.logo}" alt="" style="width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff"><button class="btn sm" onclick="rmSponsorLogo()">Remove logo</button></span>`:'<span class="mu">No logo yet</span>'}</div><div class="mu" style="margin-top:8px">Prize details (shown on the Table, one prize per line):</div><textarea id="sprz" placeholder="1st: ...&#10;2nd: ...">${esc(sponsor&&sponsor.prizes||"")}</textarea><button class="btn p sm" onclick="saveSponsorText()">Save prizes</button></div>`;
+      h+=`<div class="card"><b>Gameweek ${weeks.length+1} (matchday ${weeks.length+1})</b><div class="mu">A gameweek is each department's game number ${weeks.length+1}. Enter this gameweek's stats in the "This gameweek" boxes below, then tick each department once its game is entered. When all are ticked, close the gameweek: points are banked and the boxes reset to zero.</div><div class="bt" style="justify-content:flex-start;margin-top:8px">${DEPTS.map(d=>`<button class="btn sm ${dn[d]?"p":""}" onclick="toggleDone('${d}')">${dn[d]?"✓ ":""}${d}</button>`).join("")}</div><div class="row" style="margin-top:8px"><button class="btn p sm" onclick="closeWeek()">Close Gameweek ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
+      h+=`<div class="card"><b>Squad selection & transfer window</b><div class="mu">Status: ${marketOpen()?"Open until "+fmt(market.until):locked()?"Closed":"Open until the deadline, "+fmt(DL)}. For a transfer window, close the gameweek first. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next gameweek's stats until it has closed.</div><div class="mu" style="margin-top:6px">Open until:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
+      h+=`<div class="card"><b>Medicine squad</b><div class="mu">${nm} Medicine players loaded. Loading again only adds missing players.</div><button class="btn p" onclick="loadMed()">Load Medicine squad</button></div>`;
+      h+=`<div class="card"><b>Add player</b><input id="an" placeholder="Player name"><select id="ad">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><select id="apos">${POS.map(d=>`<option>${d}</option>`).join("")}</select><input id="ap" type="number" step="0.5" placeholder="Price (£m)"><div class="mu">Photo (optional)</div><input id="aph" type="file" accept="image/*"><button class="btn p" onclick="addP()">Add</button></div>`;
+      h+=`<div class="card"><b>Find players</b><div class="mu">Search before adding, to avoid double entry. "This gameweek" boxes: G goals, A assists, CS clean sheets, PS penalty saves, MOTM awards, FT full matches, HT half matches, ± extra points. Type only this gameweek's numbers, then tap Save gameweek.</div><input placeholder="Search by name" value="${esc(aq)}" oninput="setAq(this.value)"><div class="row"><select onchange="setAdp(this.value)">${opts(DEPTS,adp)}</select><select onchange="setAf(this.value)">${opts(POS,afp)}</select></div><div class="row"><input type="number" step="0.5" placeholder="Min £m" value="${esc(apmin)}" oninput="setAmin(this.value)"><input type="number" step="0.5" placeholder="Max £m" value="${esc(apmax)}" oninput="setAmax(this.value)"></div><div class="row"><select onchange="setAs(this.value)"><option value="name" ${asort==="name"?"selected":""}>Sort: Name A-Z</option><option value="hi" ${asort==="hi"?"selected":""}>Sort: Price high to low</option><option value="lo" ${asort==="lo"?"selected":""}>Sort: Price low to high</option></select><button class="btn sm" onclick="clearF()">Clear filters</button></div></div><div id="al">${adminList()}</div>`}
+  }
+  a.innerHTML=h+`<div class="mu" style="text-align:center;margin-top:18px">Version 26</div>`;
+}
+function setTab(k){tab=k;viewId=null;render(true)}function setFlt(v){flt=v;render(true)}function setPos(v){fpos=v;render(true)}
+Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone,setSponsor,upSponsorLogo,rmSponsorLogo,saveSponsorText,toggleRc,reqClaim,cancelClaim,approveClaim,rejectClaim});
+init();
+</script></body></html>
