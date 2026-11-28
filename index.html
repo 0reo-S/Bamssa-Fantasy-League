@@ -65,7 +65,7 @@ const POS=["GK","DEF","MID","FWD"],QUOTA={GK:2,DEF:5,MID:5,FWD:3};
 const FORMS=["3-4-3","3-5-2","4-3-3","4-4-2","4-5-1","5-3-2","5-4-1"];
 const GV={GK:10,DEF:10,MID:8,FWD:6},CSV={GK:6,DEF:6,MID:2,FWD:0};
 const KEYS=["g","a","cs","ps","motm","ft","ht","pts"],LBL=["G","A","CS","PS","MOTM","FT","HT","±"];
-let db,uid,players=[],mgrs=[],weeks=[],claims=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null,rcShow=false;
+let db,uid,players=[],mgrs=[],weeks=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const P=id=>players.find(p=>p.id===id);
 const sv=(p,k)=>(p[k]||0)+(p["w_"+k]||0);
@@ -122,7 +122,6 @@ async function init(){
   onSnapshot(collection(db,"players"),s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},er);
   onSnapshot(collection(db,"managers"),s=>{mgrs=s.docs.map(d=>({id:d.id,...d.data()}));me=mgrs.find(m=>m.id===uid)||null;ready=true;render()},er);
   onSnapshot(collection(db,"weeks"),s=>{weeks=s.docs.map(d=>d.data()).sort((a,b)=>a.n-b.n);render()},()=>{});
-  onSnapshot(collection(db,"claims"),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
   onSnapshot(doc(db,"meta","market"),s=>{market=s.exists()?s.data():null;render()},()=>{});
   onSnapshot(doc(db,"meta","gw"),s=>{gw=s.exists()?s.data():null;render()},()=>{});
   onSnapshot(doc(db,"meta","sponsor"),s=>{sponsor=s.exists()?s.data():null;render()},()=>{});
@@ -130,20 +129,6 @@ async function init(){
 async function save(patch){try{await setDoc(doc(db,"managers",uid),{...(me||{}),...patch})}catch(e){alert("Could not save, try again.")}}
 function join(){if(!editable())return alert("Squad selection has ended");const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
 async function upMgr(el){const f=el.files[0];if(!f||!me)return;try{const photo=await resizeImg(f);await save({photo})}catch(e){alert("Could not upload photo")}el.value=""}
-function toggleRc(){rcShow=!rcShow;render(true)}
-async function reqClaim(){const sel=$("#rc");if(!sel||!sel.value)return alert("Pick your old team first");const m=mgrs.find(x=>x.id===sel.value);if(!m)return alert("That team was not found");
-  if(!confirm("Request to move \""+m.name+"\" to this phone? The admin has to approve it."))return;
-  try{await setDoc(doc(db,"claims",uid),{mgr:m.id,name:m.name,dept:m.dept,at:Date.now()});rcShow=false;render(true)}catch(e){alert("Could not send the request, try again.")}}
-async function cancelClaim(){try{await deleteDoc(doc(db,"claims",uid))}catch(e){alert("Could not cancel, try again.")}}
-async function approveClaim(cid){const c=claims.find(x=>x.id===cid);if(!c)return;const old=mgrs.find(x=>x.id===c.mgr);if(!old){alert("That team no longer exists.");return deleteDoc(doc(db,"claims",cid))}
-  if(!confirm("Move \""+old.name+"\" to the new phone? Only approve if you have checked it is really them."))return;
-  const{id,...data}=old;try{const b=writeBatch(db);b.set(doc(db,"managers",cid),data);if(cid!==old.id)b.delete(doc(db,"managers",old.id));b.delete(doc(db,"claims",cid));await b.commit();alert("Team moved to the new phone")}catch(e){alert("Could not move the team, try again.")}}
-async function rejectClaim(cid){if(!confirm("Reject this request?"))return;try{await deleteDoc(doc(db,"claims",cid))}catch(e){alert("Could not reject, try again.")}}
-function recoverCard(){const mine=claims.find(c=>c.id===uid);
-  if(mine)return `<div class="card"><b>Recovery requested</b><div class="mu">Waiting for the admin to approve moving "${esc(mine.name)}" to this phone. Refresh the page later.</div><button class="btn sm" style="margin-top:6px" onclick="cancelClaim()">Cancel request</button></div>`;
-  if(!rcShow)return `<div class="card row"><span class="mu">Changed phone?</span><button class="btn sm" onclick="toggleRc()">Recover my team</button></div>`;
-  const l=[...mgrs].filter(m=>m.name&&m.id!==uid).sort((a,b)=>a.name.localeCompare(b.name));
-  return `<div class="card"><b>Recover your team</b><div class="mu" style="margin-top:4px">Pick your old team. The admin will confirm it is you before moving it to this phone.</div><select id="rc">${l.map(m=>`<option value="${m.id}">${esc(m.name)} · ${esc(m.dept)}</option>`).join("")}</select><div class="row"><button class="btn p sm" onclick="reqClaim()">Request recovery</button><button class="btn sm" onclick="toggleRc()">Cancel</button></div></div>`}
 function toggle(id){if(!editable())return alert(END);const sq=[...(me.squad||[])],bn=[...(me.bench||[])],i=sq.indexOf(id);
   if(i>=0){if(selId===id)selId=null;sq.splice(i,1);return save({squad:sq,bench:bn.filter(x=>x!==id),cap:me.cap===id?null:me.cap,...trk()})}
   const p=P(id);if(sq.length>=15)return alert("Squad full (15 players)");
@@ -223,17 +208,16 @@ function setAmin(v){apmin=v;refresh()}function setAmax(v){apmax=v;refresh()}func
 function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";render(true)}
 function render(force){
   const a=$("#app");if(!db||!ready)return;
-  const f=document.activeElement;if(!force&&f&&(f.tagName==="INPUT"||f.tagName==="TEXTAREA"||f.id==="rc")&&a.contains(f))return;
+  const f=document.activeElement;if(!force&&f&&(f.tagName==="INPUT"||f.tagName==="TEXTAREA")&&a.contains(f))return;
   const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
   let h=`<div class="tabs">${tb}</div>`;
   h+=locked()?(marketOpen()?`<div class="card dl">🔄 Squad selection open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
   if(spOn())h+=`<div class="card sp"><div class="lf">${sponsor.logo?`<img src="${sponsor.logo}" alt="" style="width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;flex:none">`:""}<div><b>🍽 Rewards by The Platter Bistro &amp; Grills</b><div style="font-size:13px;opacity:.95">The top 5 managers on the table win meals. Pick wisely!</div></div></div></div>`;
   h+=`<div class="mu" style="margin:-2px 2px 6px">Gameweek ${weeks.length+1} · ${Object.values(doneSet()).filter(Boolean).length}/${DEPTS.length} departments played</div>`;
   if(tab==="team"){
-    if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`+recoverCard();
+    if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`;
     else{const sq=me.squad||[],fm=me.form||"4-4-2",[d,mi,fw]=FM(me),rk=ranking(),mine=rk.find(x=>x.m.id===me.id);
       const msg=ok(me)?"✅ Squad complete":sq.length<15?"⚠ Pick "+(15-sq.length)+" more player(s). Incomplete squads score 0.":"⚠ "+fm+" needs 1 GK, "+d+" DEF, "+mi+" MID, "+fw+" FWD in your XI. Swap players or tap Auto-set XI.";
-      if(sq.length===0)h+=recoverCard();
       h+=`<div class="card row"><div class="lf">${avM(me,40)}<div><b>Rank ${mine?mine.rank:"-"} of ${rk.length}</b><div class="mu">${score(me)} pts · ${score(me)-lastM(me.id)>=0?"+":""}${score(me)-lastM(me.id)} this gameweek</div></div></div><label class="btn sm">📷 Photo<input type="file" accept="image/*" style="display:none" onchange="upMgr(this)"></label></div>`;
       if(tracking()&&me.tw===curWin()){const u=used(me);h+=`<div class="card"><b>Transfers: ${u} used</b><div class="mu">${Math.max(0,FREE-u)} free left · each extra transfer costs −${PEN} pts${u>FREE?" · penalty so far: −"+pen(me)+" pts":""}</div></div>`}
       h+=`<div class="row"><select onchange="setForm(this.value)">${FORMS.map(x=>`<option ${x===fm?"selected":""}>${x}</option>`).join("")}</select><button class="btn p sm" onclick="auto()">Auto-set XI</button></div><div class="mu">${msg}</div>`;
@@ -282,7 +266,6 @@ function render(force){
   if(tab==="admin"){
     if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
     else{const nm=players.filter(p=>p.dept==="Medicine").length,dn=doneSet();
-      h+=`<div class="card"><b>Recovery requests (${claims.length})</b><div class="mu">A manager changed phone and wants their team moved. Check on WhatsApp that it is really them before you approve.</div>`+(claims.map(c=>`<div class="row" style="margin-top:8px"><span><b>${esc(c.name)}</b><div class="mu">${esc(c.dept||"")} · new phone …${esc(c.id.slice(-4))}</div></span><span class="bt"><button class="btn p sm" onclick="approveClaim('${c.id}')">Approve</button><button class="btn sm" onclick="rejectClaim('${c.id}')">Reject</button></span></div>`).join("")||'<div class="mu" style="margin-top:6px">No requests</div>')+`</div>`;
       h+=`<div class="card"><b>Sponsor banner (The Platter)</b><div class="mu">Status: ${spOn()?"Showing to everyone":"Hidden"}. It also puts a 🍽 beside the top 5 on the Table.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="setSponsor(true)">Show banner</button><button class="btn sm" onclick="setSponsor(false)">Hide banner</button></div><div class="row" style="margin-top:8px"><label class="btn sm">🖼 Upload logo<input type="file" accept="image/*" style="display:none" onchange="upSponsorLogo(this)"></label>${sponsor&&sponsor.logo?`<span class="lf"><img src="${sponsor.logo}" alt="" style="width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff"><button class="btn sm" onclick="rmSponsorLogo()">Remove logo</button></span>`:'<span class="mu">No logo yet</span>'}</div><div class="mu" style="margin-top:8px">Prize details (shown on the Table, one prize per line):</div><textarea id="sprz" placeholder="1st: ...&#10;2nd: ...">${esc(sponsor&&sponsor.prizes||"")}</textarea><button class="btn p sm" onclick="saveSponsorText()">Save prizes</button></div>`;
       h+=`<div class="card"><b>Gameweek ${weeks.length+1} (matchday ${weeks.length+1})</b><div class="mu">A gameweek is each department's game number ${weeks.length+1}. Enter this gameweek's stats in the "This gameweek" boxes below, then tick each department once its game is entered. When all are ticked, close the gameweek: points are banked and the boxes reset to zero.</div><div class="bt" style="justify-content:flex-start;margin-top:8px">${DEPTS.map(d=>`<button class="btn sm ${dn[d]?"p":""}" onclick="toggleDone('${d}')">${dn[d]?"✓ ":""}${d}</button>`).join("")}</div><div class="row" style="margin-top:8px"><button class="btn p sm" onclick="closeWeek()">Close Gameweek ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Squad selection & transfer window</b><div class="mu">Status: ${marketOpen()?"Open until "+fmt(market.until):locked()?"Closed":"Open until the deadline, "+fmt(DL)}. For a transfer window, close the gameweek first. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next gameweek's stats until it has closed.</div><div class="mu" style="margin-top:6px">Open until:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
@@ -290,9 +273,9 @@ function render(force){
       h+=`<div class="card"><b>Add player</b><input id="an" placeholder="Player name"><select id="ad">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><select id="apos">${POS.map(d=>`<option>${d}</option>`).join("")}</select><input id="ap" type="number" step="0.5" placeholder="Price (£m)"><div class="mu">Photo (optional)</div><input id="aph" type="file" accept="image/*"><button class="btn p" onclick="addP()">Add</button></div>`;
       h+=`<div class="card"><b>Find players</b><div class="mu">Search before adding, to avoid double entry. "This gameweek" boxes: G goals, A assists, CS clean sheets, PS penalty saves, MOTM awards, FT full matches, HT half matches, ± extra points. Type only this gameweek's numbers, then tap Save gameweek.</div><input placeholder="Search by name" value="${esc(aq)}" oninput="setAq(this.value)"><div class="row"><select onchange="setAdp(this.value)">${opts(DEPTS,adp)}</select><select onchange="setAf(this.value)">${opts(POS,afp)}</select></div><div class="row"><input type="number" step="0.5" placeholder="Min £m" value="${esc(apmin)}" oninput="setAmin(this.value)"><input type="number" step="0.5" placeholder="Max £m" value="${esc(apmax)}" oninput="setAmax(this.value)"></div><div class="row"><select onchange="setAs(this.value)"><option value="name" ${asort==="name"?"selected":""}>Sort: Name A-Z</option><option value="hi" ${asort==="hi"?"selected":""}>Sort: Price high to low</option><option value="lo" ${asort==="lo"?"selected":""}>Sort: Price low to high</option></select><button class="btn sm" onclick="clearF()">Clear filters</button></div></div><div id="al">${adminList()}</div>`}
   }
-  a.innerHTML=h+`<div class="mu" style="text-align:center;margin-top:18px">Version 26</div>`;
+  a.innerHTML=h;
 }
 function setTab(k){tab=k;viewId=null;render(true)}function setFlt(v){flt=v;render(true)}function setPos(v){fpos=v;render(true)}
-Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone,setSponsor,upSponsorLogo,rmSponsorLogo,saveSponsorText,toggleRc,reqClaim,cancelClaim,approveClaim,rejectClaim});
+Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone,setSponsor,upSponsorLogo,rmSponsorLogo,saveSponsorText});
 init();
 </script></body></html>
