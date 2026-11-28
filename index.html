@@ -15,12 +15,14 @@ h1{font-size:20px;margin:4px 0 2px}.sub{color:var(--mu);font-size:13px;margin-bo
 .card{background:var(--card);border:1px solid var(--bd);border-radius:12px;padding:10px 12px;margin:8px 0}
 .row{display:flex;align-items:center;gap:8px;justify-content:space-between}
 .mu{color:var(--mu);font-size:12px}.pts{font-weight:700;color:var(--ac)}
-input,select{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+input,select,textarea{width:100%;padding:9px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--tx);font:inherit;margin:4px 0}
+textarea{resize:vertical;min-height:80px}
 .badge{background:var(--ac2);color:#fff;border-radius:6px;padding:1px 6px;font-size:11px;font-weight:700}
 .sm{padding:5px 9px;font-size:13px}
 .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .g6{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.g6 input{padding:6px 2px;text-align:center;margin:2px 0}
 .hd{display:flex;gap:10px;align-items:center}.hd img{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--ac2)}.dl{border-left:4px solid var(--ac2)}
+.sp{background:linear-gradient(135deg,var(--ac),var(--ac2));color:#fff;border:none}
 .ed{border:1px dashed var(--ac);border-radius:10px;padding:8px;margin:8px 0}
 .av{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;object-fit:cover;margin:0 auto;color:#fff;font-weight:700;flex:none;background:#fff}
 .av.ghost{background:#ffffff33;border:2px dashed #ffffffaa;font-size:20px}
@@ -63,7 +65,7 @@ const POS=["GK","DEF","MID","FWD"],QUOTA={GK:2,DEF:5,MID:5,FWD:3};
 const FORMS=["3-4-3","3-5-2","4-3-3","4-4-2","4-5-1","5-3-2","5-4-1"];
 const GV={GK:10,DEF:10,MID:8,FWD:6},CSV={GK:6,DEF:6,MID:2,FWD:0};
 const KEYS=["g","a","cs","ps","motm","ft","ht","pts"],LBL=["G","A","CS","PS","MOTM","FT","HT","±"];
-let db,uid,players=[],mgrs=[],weeks=[],market=null,gw=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null;
+let db,uid,players=[],mgrs=[],weeks=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const P=id=>players.find(p=>p.id===id);
 const sv=(p,k)=>(p[k]||0)+(p["w_"+k]||0);
@@ -73,6 +75,7 @@ const canSee=m=>m.id===uid||locked()||REVEAL_BEFORE_DEADLINE||admin;
 const marketOpen=()=>!!(market&&market.open&&Date.now()<market.until);
 const editable=()=>!locked()||marketOpen();
 const tracking=()=>locked()&&marketOpen();
+const spOn=()=>!!(sponsor&&sponsor.show);
 const curWin=()=>weeks.length;
 const doneSet=()=>gw&&gw.n===weeks.length+1?(gw.done||{}):{};
 function used(m){return m.tw===curWin()&&m.tb?(m.squad||[]).filter(id=>!m.tb.includes(id)).length:0}
@@ -98,6 +101,7 @@ function totw(sel){const by=k=>players.filter(p=>p.pos===k).map(p=>({p,w:wp(p,se
   FORMS.forEach(f=>{const[d,mi,fw]=f.split("-").map(Number);if(G.length<1||D.length<d||M.length<mi||F.length<fw)return;const xi=[G[0],...D.slice(0,d),...M.slice(0,mi),...F.slice(0,fw)],t=xi.reduce((s,x)=>s+x.w,0);if(!best||t>best.t)best={f,xi,t}});return best}
 const bl=()=>{const f=document.activeElement;f&&f.blur&&f.blur()};
 const resizeImg=f=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{const s=160,c=document.createElement("canvas");c.width=c.height=s;const m=Math.min(im.width,im.height);c.getContext("2d").drawImage(im,(im.width-m)/2,(im.height-m)*0.2,m,m,0,0,s,s);res(c.toDataURL("image/jpeg",0.75))};im.src=e.target.result};r.readAsDataURL(f)});
+const resizeLogo=f=>new Promise((res,rej)=>{const r=new FileReader();r.onerror=rej;r.onload=e=>{const im=new Image();im.onerror=rej;im.onload=()=>{const w=Math.min(400,im.width),h=Math.round(im.height*w/im.width),c=document.createElement("canvas");c.width=w;c.height=h;const x=c.getContext("2d");x.fillStyle="#fff";x.fillRect(0,0,w,h);x.drawImage(im,0,0,w,h);res(c.toDataURL("image/jpeg",0.85))};im.src=e.target.result};r.readAsDataURL(f)});
 const dc=d=>`hsl(${((DEPTS.indexOf(d)+1)*43)%360},60%,42%)`;
 const ini=n=>n.trim().split(/\s+/).slice(0,2).map(w=>w[0]).join("").toUpperCase();
 function av(p,s){const st=`width:${s}px;height:${s}px`;return p.photo?`<img class="av" style="${st}" src="${p.photo}" alt="">`:`<div class="av" style="${st};background:${dc(p.dept)};font-size:${Math.round(s*.36)}px">${esc(ini(p.name))}</div>`}
@@ -120,6 +124,7 @@ async function init(){
   onSnapshot(collection(db,"weeks"),s=>{weeks=s.docs.map(d=>d.data()).sort((a,b)=>a.n-b.n);render()},()=>{});
   onSnapshot(doc(db,"meta","market"),s=>{market=s.exists()?s.data():null;render()},()=>{});
   onSnapshot(doc(db,"meta","gw"),s=>{gw=s.exists()?s.data():null;render()},()=>{});
+  onSnapshot(doc(db,"meta","sponsor"),s=>{sponsor=s.exists()?s.data():null;render()},()=>{});
 }
 async function save(patch){try{await setDoc(doc(db,"managers",uid),{...(me||{}),...patch})}catch(e){alert("Could not save, try again.")}}
 function join(){if(!editable())return alert("Squad selection has ended");const n=$("#nm").value.trim(),d=$("#dp").value;if(!n)return alert("Enter your team name");bl();save({name:n,dept:d,squad:[],bench:[],cap:null,form:"4-4-2"})}
@@ -148,6 +153,10 @@ function pick(id){selId=(id===null||selId===id)?null:id;render(true)}
 function view(id){if(id===null){viewId=null;return render(true)}const m=mgrs.find(x=>x.id===id);if(!m)return;
   if(!canSee(m))return alert("Squads are revealed to everyone after the deadline.");viewId=id;render(true);window.scrollTo(0,0)}
 function pin(){if($("#pn").value===ADMIN_PIN){admin=true;render(true)}else alert("Wrong PIN")}
+async function setSponsor(v){try{await setDoc(doc(db,"meta","sponsor"),{show:v},{merge:true})}catch(e){alert("Could not save, try again.")}}
+async function upSponsorLogo(el){const f=el.files[0];if(!f)return;try{const logo=await resizeLogo(f);await setDoc(doc(db,"meta","sponsor"),{logo},{merge:true})}catch(e){alert("Could not upload the logo, try again.")}el.value=""}
+async function rmSponsorLogo(){try{await setDoc(doc(db,"meta","sponsor"),{logo:""},{merge:true})}catch(e){alert("Could not save, try again.")}}
+async function saveSponsorText(){const prizes=$("#sprz").value.trim();bl();try{await setDoc(doc(db,"meta","sponsor"),{prizes},{merge:true});alert("Prizes saved")}catch(e){alert("Could not save, try again.")}}
 async function openMarket(){const v=$("#mk").value;if(!v)return alert("Pick when the window closes");const t=new Date(v).getTime();if(!(t>Date.now()))return alert("That time has already passed");
   if(!confirm("Open squad selection until "+fmt(t)+"? If this is a transfer window, have you closed the gameweek first?"))return;
   try{await setDoc(doc(db,"meta","market"),{open:true,until:t,closed:false})}catch(e){alert("Could not open it, try again.")}}
@@ -199,10 +208,11 @@ function setAmin(v){apmin=v;refresh()}function setAmax(v){apmax=v;refresh()}func
 function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";render(true)}
 function render(force){
   const a=$("#app");if(!db||!ready)return;
-  const f=document.activeElement;if(!force&&f&&f.tagName==="INPUT"&&a.contains(f))return;
+  const f=document.activeElement;if(!force&&f&&(f.tagName==="INPUT"||f.tagName==="TEXTAREA")&&a.contains(f))return;
   const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
   let h=`<div class="tabs">${tb}</div>`;
   h+=locked()?(marketOpen()?`<div class="card dl">🔄 Squad selection open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
+  if(spOn())h+=`<div class="card sp"><div class="lf">${sponsor.logo?`<img src="${sponsor.logo}" alt="" style="width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;flex:none">`:""}<div><b>🍽 Rewards by The Platter Bistro &amp; Grills</b><div style="font-size:13px;opacity:.95">The top 5 managers on the table win meals. Pick wisely!</div></div></div></div>`;
   h+=`<div class="mu" style="margin:-2px 2px 6px">Gameweek ${weeks.length+1} · ${Object.values(doneSet()).filter(Boolean).length}/${DEPTS.length} departments played</div>`;
   if(tab==="team"){
     if(!me)h+=`<div class="card"><b>Create your team</b><input id="nm" placeholder="Team name" maxlength="24"><select id="dp">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><button class="btn p" onclick="join()">Join league</button></div>`;
@@ -226,8 +236,9 @@ function render(force){
     if(VM)h+=`<button class="btn sm" onclick="view(null)">← Back to table</button>`+shotHTML(VM,true);
     else{
     const rk=ranking(),pr=prevRanks();
-    h+=`<div class="card"><b>Managers</b><div class="mu">Tap a manager to view their squad${locked()||REVEAL_BEFORE_DEADLINE?"":" (other squads open after the deadline)"}. ▲▼ shows movement since the last closed gameweek.</div>`+(rk.map(x=>{const m=x.m,p0=pr?pr[m.id]:null,mv=p0==null?'<span class="mu">–</span>':p0>x.rank?`<span style="color:#16a34a">▲${p0-x.rank}</span>`:p0<x.rank?`<span style="color:#dc2626">▼${x.rank-p0}</span>`:'<span class="mu">–</span>',wk=x.s-lastM(m.id);
-      return `<div class="row mr" onclick="view('${m.id}')"><span class="lf" style="min-width:0;gap:8px"><b style="width:24px">${x.rank}</b><span style="width:34px;font-size:12px">${mv}</span>${avM(m,32)}<span style="min-width:0"><span>${esc(m.name)}${ok(m)?"":" ⚠"}</span><div class="mu">${esc(m.dept)} · ${wk>=0?"+":""}${wk} this gameweek</div></span></span><span class="pts">${x.s} ›</span></div>`}).join("")||'<div class="mu">No managers yet</div>')+`<div class="mu">⚠ = incomplete squad (scores 0)</div></div>`;
+    if(spOn()&&sponsor.prizes)h+=`<div class="card"><b>🍽 Prizes from The Platter</b><div class="mu" style="white-space:pre-line;margin-top:4px">${esc(sponsor.prizes)}</div></div>`;
+    h+=`<div class="card"><b>Managers</b><div class="mu">Tap a manager to view their squad${locked()||REVEAL_BEFORE_DEADLINE?"":" (other squads open after the deadline)"}. ▲▼ shows movement since the last closed gameweek.${spOn()?" Top 5 win meals from The Platter 🍽.":""}</div>`+(rk.map(x=>{const m=x.m,p0=pr?pr[m.id]:null,mv=p0==null?'<span class="mu">–</span>':p0>x.rank?`<span style="color:#16a34a">▲${p0-x.rank}</span>`:p0<x.rank?`<span style="color:#dc2626">▼${x.rank-p0}</span>`:'<span class="mu">–</span>',wk=x.s-lastM(m.id);
+      return `<div class="row mr" onclick="view('${m.id}')"><span class="lf" style="min-width:0;gap:8px"><b style="min-width:${spOn()?44:24}px;white-space:nowrap">${x.rank}${spOn()&&x.rank<=5?" 🍽":""}</b><span style="width:34px;font-size:12px">${mv}</span>${avM(m,32)}<span style="min-width:0"><span>${esc(m.name)}${ok(m)?"":" ⚠"}</span><div class="mu">${esc(m.dept)} · ${wk>=0?"+":""}${wk} this gameweek</div></span></span><span class="pts">${x.s} ›</span></div>`}).join("")||'<div class="mu">No managers yet</div>')+`<div class="mu">⚠ = incomplete squad (scores 0)</div></div>`;
     const d=DEPTS.map(x=>[x,mgrs.filter(m=>m.dept===x).reduce((t,m)=>t+score(m),0),mgrs.filter(m=>m.dept===x).length]).sort((a,b)=>b[1]-a[1]);
     h+=`<div class="card"><b>Department standings</b>`+d.map((x,i)=>`<div class="row"><span>${i+1}. ${x[0]} <span class="mu">${x[2]} mgrs</span></span><span class="pts">${x[1]}</span></div>`).join("")+`</div>`;
     h+=`<div class="card"><b>Scoring</b><div class="mu">Goal: GK/DEF 10, MID 8, FWD 6 · Assist 5 · Clean sheet: GK/DEF 6, MID 2 · MOTM 5 · Penalty save 5 · Playing time: full time 2, half time 1 · Captain x2 · Subs do not score · Transfers: ${FREE} free per window, −${PEN} pts for each extra</div></div>`}}
@@ -255,6 +266,7 @@ function render(force){
   if(tab==="admin"){
     if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
     else{const nm=players.filter(p=>p.dept==="Medicine").length,dn=doneSet();
+      h+=`<div class="card"><b>Sponsor banner (The Platter)</b><div class="mu">Status: ${spOn()?"Showing to everyone":"Hidden"}. It also puts a 🍽 beside the top 5 on the Table.</div><div class="row" style="margin-top:6px"><button class="btn p sm" onclick="setSponsor(true)">Show banner</button><button class="btn sm" onclick="setSponsor(false)">Hide banner</button></div><div class="row" style="margin-top:8px"><label class="btn sm">🖼 Upload logo<input type="file" accept="image/*" style="display:none" onchange="upSponsorLogo(this)"></label>${sponsor&&sponsor.logo?`<span class="lf"><img src="${sponsor.logo}" alt="" style="width:36px;height:36px;border-radius:8px;object-fit:contain;background:#fff"><button class="btn sm" onclick="rmSponsorLogo()">Remove logo</button></span>`:'<span class="mu">No logo yet</span>'}</div><div class="mu" style="margin-top:8px">Prize details (shown on the Table, one prize per line):</div><textarea id="sprz" placeholder="1st: ...&#10;2nd: ...">${esc(sponsor&&sponsor.prizes||"")}</textarea><button class="btn p sm" onclick="saveSponsorText()">Save prizes</button></div>`;
       h+=`<div class="card"><b>Gameweek ${weeks.length+1} (matchday ${weeks.length+1})</b><div class="mu">A gameweek is each department's game number ${weeks.length+1}. Enter this gameweek's stats in the "This gameweek" boxes below, then tick each department once its game is entered. When all are ticked, close the gameweek: points are banked and the boxes reset to zero.</div><div class="bt" style="justify-content:flex-start;margin-top:8px">${DEPTS.map(d=>`<button class="btn sm ${dn[d]?"p":""}" onclick="toggleDone('${d}')">${dn[d]?"✓ ":""}${d}</button>`).join("")}</div><div class="row" style="margin-top:8px"><button class="btn p sm" onclick="closeWeek()">Close Gameweek ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Squad selection & transfer window</b><div class="mu">Status: ${marketOpen()?"Open until "+fmt(market.until):locked()?"Closed":"Open until the deadline, "+fmt(DL)}. For a transfer window, close the gameweek first. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next gameweek's stats until it has closed.</div><div class="mu" style="margin-top:6px">Open until:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
       h+=`<div class="card"><b>Medicine squad</b><div class="mu">${nm} Medicine players loaded. Loading again only adds missing players.</div><button class="btn p" onclick="loadMed()">Load Medicine squad</button></div>`;
@@ -264,6 +276,6 @@ function render(force){
   a.innerHTML=h;
 }
 function setTab(k){tab=k;viewId=null;render(true)}function setFlt(v){flt=v;render(true)}function setPos(v){fpos=v;render(true)}
-Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone});
+Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone,setSponsor,upSponsorLogo,rmSponsorLogo,saveSponsorText});
 init();
 </script></body></html>
