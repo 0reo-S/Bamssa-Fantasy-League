@@ -22,15 +22,24 @@ textarea{resize:vertical;min-height:80px}
 .bt{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end}
 .g6{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}.g6 input{padding:6px 2px;text-align:center;margin:2px 0}
 .hd{display:flex;gap:10px;align-items:center}.hd img{width:48px;height:48px;border-radius:50%;object-fit:cover;border:2px solid var(--ac2)}.dl{border-left:4px solid var(--ac2)}
-.tick{display:flex;align-items:center;background:#0f1b3d;color:#fff;border-radius:12px;overflow:hidden;margin:8px 0;cursor:pointer}
-.tick .lab{background:var(--ac2);color:#fff;padding:9px 10px;font-weight:700;font-size:12px;letter-spacing:.04em;flex:none}
-.tick .win{overflow:hidden;flex:1;white-space:nowrap}
-.tick .trk{display:inline-flex;animation:mq var(--d,30s) linear infinite}
-.tick .seg{display:inline-flex;align-items:center}
-.tick .it{display:inline-flex;align-items:center;gap:8px;font-size:13px;padding:8px 0;margin-right:40px}
-.tick .it img{width:24px;height:24px;border-radius:6px;background:#fff;object-fit:contain;flex:none}
+.tick{display:flex;align-items:stretch;background:#0f1b3d;color:#fff;border-radius:12px;overflow:hidden;margin:8px 0;cursor:pointer;min-height:50px}
+.tick .lab{background:var(--ac2);color:#fff;padding:0 12px;font-weight:800;font-size:12px;letter-spacing:.08em;flex:none;display:flex;align-items:center;gap:7px}
+.tick .lab::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.tick .win{overflow:hidden;flex:1;min-width:0;white-space:nowrap;display:flex;align-items:center}
+.tick .trk{display:flex;flex:none;width:max-content;animation:mq var(--d,30s) linear infinite;will-change:transform}
+.tick:hover .trk,.tick:focus-visible .trk{animation-play-state:paused}
+.tick .seg{display:flex;align-items:center;flex:none}
+.tick .it{display:flex;align-items:center;gap:10px;font-size:13px;padding:7px 0;flex:none}
+.tick .it::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--ac2);margin:0 26px 0 30px;flex:none}
+.tick .it img{width:76px;height:36px;border-radius:6px;background:#fff;object-fit:contain;flex:none;padding:2px}
+.tick .it .pz{opacity:.85}
+.tick .rot{padding:0 12px}
+.tick .rot .it{min-width:0;max-width:100%;animation:fin .5s ease}
+.tick .rot .it::after{display:none}
+.tick .rot .tx,.tick .rot .pz{overflow:hidden;text-overflow:ellipsis}
 @keyframes mq{from{transform:translateX(0)}to{transform:translateX(-50%)}}
-@media(prefers-reduced-motion:reduce){.tick .trk{animation:none}.tick .win{overflow-x:auto}}
+@keyframes fin{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.tick .trk{animation:none}}
 .ed{border:1px dashed var(--ac);border-radius:10px;padding:8px;margin:8px 0}
 .av{display:flex;align-items:center;justify-content:center;border-radius:50%;border:2px solid #fff;object-fit:cover;margin:0 auto;color:#fff;font-weight:700;flex:none;background:#fff}
 .av.ghost{background:#ffffff33;border:2px dashed #ffffffaa;font-size:20px}
@@ -54,6 +63,7 @@ summary{cursor:pointer;margin-top:8px}
 </style></head><body>
 <div class="hd"><img alt="BAMSSA" src="IMG_5672.jpeg"><div><h1>Bamssa Fantasy League</h1>
 <div class="sub">Pick 15 players (11 + 4 subs) · choose your formation · £100m · max 3 per department · captain scores double</div></div></div>
+<div id="tk"></div>
 <div id="app">Loading…</div>
 <script type="module">
 import{initializeApp}from"https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
@@ -67,13 +77,15 @@ const DL=new Date(DEADLINE).getTime();
 const locked=()=>Date.now()>DL||!!(market&&market.closed===true);
 function lm(t){let m=Math.max(0,Math.floor((t-Date.now())/60000)),d=Math.floor(m/1440),h=Math.floor(m%1440/60);return d>0?d+"d "+h+"h left":h+"h "+(m%60)+"m left"}
 const fmt=ms=>new Date(ms).toLocaleString("en-GB",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit",hour12:true});
+const PLATTER_LOGO="data:image/png;base64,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";
+const SPEED=50,RM=window.matchMedia?window.matchMedia("(prefers-reduced-motion: reduce)"):{matches:false};
 const DEPTS=["Pharmacy","Pharmacology","Physiology","MLS","Forensics","Anatomy","Nursing","Biochemistry","Medicine"];
 const MED="Big Sam|MID|5.5;Zebdiel|MID|7;Joel|DEF|5;Tito|GK|5;Kcee|DEF|5.5;Sir Khay|DEF|5.5;Chris|MID|7.5;Osbed|DEF|5;Sola|GK|4.5;Anonymity Heart|FWD|6.5;Femi|MID|8;Jadon|FWD|6.5;Maboa|FWD|8;Nephron|FWD|6;Stein|MID|7;Light|MID|5;Smoke|FWD|6;Oriman|FWD|6;Black|DEF|4.5;Hoodie|DEF|4.5";
 const POS=["GK","DEF","MID","FWD"],QUOTA={GK:2,DEF:5,MID:5,FWD:3};
 const FORMS=["3-4-3","3-5-2","4-3-3","4-4-2","4-5-1","5-3-2","5-4-1"];
 const GV={GK:10,DEF:10,MID:8,FWD:6},CSV={GK:6,DEF:6,MID:2,FWD:0};
 const KEYS=["g","a","cs","ps","motm","ft","ht","pts"],LBL=["G","A","CS","PS","MOTM","FT","HT","±"];
-let db,uid,players=[],mgrs=[],weeks=[],claims=[],sponsors=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null,rcShow=false,spOpen=false,editSp=null;
+let db,uid,players=[],mgrs=[],weeks=[],claims=[],sponsors=[],market=null,gw=null,sponsor=null,me=null,tab="team",admin=false,flt="All",fpos="All",ready=false,editId=null,aq="",adp="All",afp="All",apmin="",apmax="",asort="name",selId=null,viewId=null,twk=null,rcShow=false,spOpen=false,editSp=null,sponsorsErr=false,claimsErr=false,tkSig="",tkRot=null,tkRs=null;
 const $=s=>document.querySelector(s),esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
 const P=id=>players.find(p=>p.id===id);
 const sv=(p,k)=>(p[k]||0)+(p["w_"+k]||0);
@@ -83,7 +95,8 @@ const canSee=m=>m.id===uid||locked()||REVEAL_BEFORE_DEADLINE||admin;
 const marketOpen=()=>!!(market&&market.open&&Date.now()<market.until);
 const editable=()=>!locked()||marketOpen();
 const tracking=()=>locked()&&marketOpen();
-const vis=()=>sponsors.filter(s=>s.show!==false);
+const DEFAULT_SPONSOR=()=>({id:"default",name:"The Platter Bistro & Grills",prizes:(sponsor&&sponsor.prizes)||"",logo:(sponsor&&sponsor.logo)||PLATTER_LOGO,show:true});
+const vis=()=>{const v=sponsors.filter(s=>s.show!==false);return v.length||sponsors.length?v:[DEFAULT_SPONSOR()]};
 const curWin=()=>weeks.length;
 const doneSet=()=>gw&&gw.n===weeks.length+1?(gw.done||{}):{};
 function used(m){return m.tw===curWin()&&m.tb?(m.squad||[]).filter(id=>!m.tb.includes(id)).length:0}
@@ -121,13 +134,30 @@ function shotHTML(m,ro,pfn,cu){pfn=pfn||pp;cu=cu||{};const sq=m.squad||[],B=(m.b
   let bn=B.map(p=>pl(p,m,ro,pfn)).join("");for(let i=B.length;i<4;i++)bn+=ghost;
   const sub=cu.sub||`${esc(m.dept)} · ${fm} · £${(BUDGET-cost(m)).toFixed(1)}m left · ${sq.length}/15`;
   return `<div class="shot"><div class="sh"><img src="${cu.img||m.photo||"IMG_5672.jpeg"}" alt=""><div style="flex:1;min-width:0"><b>${esc(m.name)}</b><div class="mu">${sub}</div></div><div class="pts big">${cu.total!=null?cu.total:score(m)}</div></div><div class="pitch">${rows}</div>${cu.nobench?"":`<div class="bench"><div class="mu">SUBS</div><div class="pr">${bn}</div></div>`}</div>`}
-function ticker(){const v=vis();if(!v.length)return"";
-  const seg=v.map(s=>`<span class="it">${s.logo?`<img src="${s.logo}" alt="">`:""}<b>${esc(s.name)}</b>${s.prizes?" · "+esc(s.prizes.split("\n").map(x=>x.trim()).filter(Boolean).join("  ·  ")):" · Official sponsor"}</span>`).join("");
-  const len=v.reduce((t,s)=>t+(s.name||"").length+(s.prizes||"").length+20,0),d=Math.max(18,Math.round(len*0.22));
-  return `<div class="tick" onclick="toggleSp()"><span class="lab">SPONSORS</span><div class="win"><div class="trk" style="--d:${d}s"><span class="seg">${seg}</span><span class="seg">${seg}</span></div></div></div>`}
-function spDetail(){const v=vis();return `<div class="card"><div class="row"><b>🎁 Sponsors &amp; rewards</b><button class="btn sm" onclick="toggleSp()">Close</button></div>`+v.map(s=>`<div class="lf" style="align-items:flex-start;margin-top:10px">${s.logo?`<img src="${s.logo}" alt="" style="width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;flex:none">`:""}<span><b>${esc(s.name)}</b><div class="mu" style="white-space:pre-line;margin-top:2px">${esc(s.prizes||"Official sponsor")}</div></span></div>`).join("")+`</div>`}
+function tkItem(s){const pz=(s.prizes||"").split("\n").map(x=>x.trim()).filter(Boolean).join("  ·  ")||"Rewarding our top 5";
+  return `<span class="it">${s.logo?`<img src="${esc(s.logo)}" alt="">`:""}<b class="tx">${esc(s.name)}</b><span class="pz">${esc(pz)}</span></span>`}
+function tkShell(inner,cls){return `<div class="tick" onclick="toggleSp()" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();toggleSp()}" role="button" tabindex="0" aria-label="Sponsors and rewards. Tap for details"><span class="lab">SPONSORS</span><div class="win ${cls||""}">${inner}</div></div>`}
+function tkRotate(el,v){let i=0;const show=()=>{const w=el.querySelector(".win");if(w)w.innerHTML=tkItem(v[i%v.length])};
+  el.innerHTML=tkShell("","rot");show();if(v.length>1)tkRot=setInterval(()=>{i++;show()},5000)}
+function drawTicker(){const el=$("#tk");if(!el)return;
+  const v=vis(),sig=JSON.stringify(v.map(s=>[s.id,s.name,s.prizes||"",s.logo?s.logo.length:0]))+"|"+(RM.matches?"r":"m")+"|"+el.clientWidth;
+  if(sig===tkSig)return;tkSig=sig;clearInterval(tkRot);tkRot=null;
+  if(!v.length){el.innerHTML="";return}
+  if(RM.matches){tkRotate(el,v);return}
+  const one=v.map(tkItem).join("");
+  el.innerHTML=tkShell(`<div class="trk"><span class="seg">${one}</span><span class="seg">${one}</span></div>`);
+  const win=el.querySelector(".win"),trk=el.querySelector(".trk"),seg=trk.querySelector(".seg"),sw=seg.offsetWidth;
+  if(!sw)return;
+  const k=Math.max(1,Math.ceil((win.offsetWidth+80)/sw));
+  if(k>1)trk.innerHTML=seg.outerHTML.repeat(k*2);
+  trk.style.setProperty("--d",Math.max(10,Math.round(sw*k/SPEED))+"s")}
+const wErr=e=>e&&e.code==="permission-denied"?"Firebase is blocking this. Fix the Firestore rules (see the warning in this tab) and try again.":"Could not save, try again.";
+function rulesWarn(){if(!sponsorsErr&&!claimsErr)return"";
+  const bad=[sponsorsErr?"sponsors":"",claimsErr?"claims":""].filter(Boolean),r=bad.map(c=>`match /${c}/{id} { allow read, write: if true; }`).join("\n"),many=bad.length>1;
+  return `<div class="card dl"><b>⚠ Firebase is blocking: ${bad.join(" and ")}</b><div class="mu" style="margin:4px 0">The app cannot read or save ${bad.join(" and ")} because your Firestore rules do not cover ${many?"them":"it"}. Until that is fixed the strip shows only the default sponsor. In the Firebase console open Firestore Database, then Rules. Paste ${many?"these lines":"this line"} inside the existing match /databases/{database}/documents block, then press Publish.</div><textarea readonly rows="${bad.length+1}" onclick="this.select()" style="font-family:ui-monospace,monospace;font-size:12px">${esc(r)}</textarea></div>`}
+function spDetail(){const v=vis();return `<div class="card"><div class="row"><b>🎁 Sponsors &amp; rewards</b><button class="btn sm" onclick="toggleSp()">Close</button></div>`+v.map(s=>`<div class="lf" style="align-items:flex-start;margin-top:10px">${s.logo?`<img src="${esc(s.logo)}" alt="" style="width:56px;height:56px;border-radius:12px;background:#fff;object-fit:contain;flex:none">`:""}<span><b>${esc(s.name)}</b><div class="mu" style="white-space:pre-line;margin-top:2px">${esc(s.prizes||"Official sponsor")}</div></span></div>`).join("")+`</div>`}
 function adminSponsors(){let h=`<div class="card"><b>Sponsors</b><div class="mu">Each sponsor scrolls in the SPONSORS strip at the top of the app with its logo and reward scheme. Tap the strip to open the full list.</div>`;
-  if(!sponsors.length&&sponsor&&(sponsor.logo||sponsor.prizes))h+=`<button class="btn p sm" style="margin-top:6px" onclick="importPlatter()">Import The Platter from the old banner</button>`;
+  if(!sponsors.length)h+=`<button class="btn p sm" style="margin-top:6px" onclick="importPlatter()">Save The Platter to the database</button>`;
   h+=sponsors.map(s=>`<div class="ed"><div class="row"><span class="lf">${s.logo?`<img src="${s.logo}" alt="" style="width:36px;height:36px;border-radius:8px;background:#fff;object-fit:contain">`:""}<b>${esc(s.name)}</b></span><span class="mu">${s.show===false?"Hidden":"Showing"}</span></div>${editSp===s.id?`<input id="sn_${s.id}" value="${esc(s.name)}" placeholder="Sponsor name"><textarea id="sz_${s.id}" placeholder="Reward scheme, one per line">${esc(s.prizes||"")}</textarea><div class="bt" style="justify-content:flex-start"><label class="btn sm">🖼 Change logo<input type="file" accept="image/*" style="display:none" onchange="upSpLogo('${s.id}',this)"></label><button class="btn p sm" onclick="saveSponsor('${s.id}')">Save</button><button class="btn sm" onclick="editSponsor(null)">Cancel</button></div>`:`<div class="mu" style="white-space:pre-line;margin-top:4px">${esc(s.prizes||"No rewards listed yet")}</div><div class="bt" style="justify-content:flex-start;margin-top:6px"><button class="btn sm" onclick="editSponsor('${s.id}')">Edit</button><button class="btn sm" onclick="toggleSpShow('${s.id}')">${s.show===false?"Show":"Hide"}</button><button class="btn sm" onclick="delSponsor('${s.id}')">✕ Delete</button></div>`}</div>`).join("");
   h+=`<div class="mu" style="margin-top:10px">Add a sponsor</div><input id="spn" placeholder="Sponsor name (for example Brown Style)"><textarea id="spz" placeholder="Reward scheme, one per line&#10;1st: ...&#10;2nd: ..."></textarea><div class="row"><label class="btn sm">🖼 Logo<input id="spl" type="file" accept="image/*" style="display:none" onchange="this.parentNode.firstChild.nodeValue='🖼 Logo ✓ '"></label><button class="btn p sm" onclick="addSponsor()">Add sponsor</button></div></div>`;return h}
 async function init(){
@@ -139,8 +169,8 @@ async function init(){
   onSnapshot(collection(db,"players"),s=>{players=s.docs.map(d=>({id:d.id,...d.data()}));ready=true;render()},er);
   onSnapshot(collection(db,"managers"),s=>{mgrs=s.docs.map(d=>({id:d.id,...d.data()}));me=mgrs.find(m=>m.id===uid)||null;ready=true;render()},er);
   onSnapshot(collection(db,"weeks"),s=>{weeks=s.docs.map(d=>d.data()).sort((a,b)=>a.n-b.n);render()},()=>{});
-  onSnapshot(collection(db,"claims"),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));render()},()=>{});
-  onSnapshot(collection(db,"sponsors"),s=>{sponsors=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.at||0)-(b.at||0));render()},()=>{});
+  onSnapshot(collection(db,"claims"),s=>{claims=s.docs.map(d=>({id:d.id,...d.data()}));claimsErr=false;render()},()=>{claimsErr=true;render()});
+  onSnapshot(collection(db,"sponsors"),s=>{sponsors=s.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(a.at||0)-(b.at||0));sponsorsErr=false;render()},()=>{sponsorsErr=true;render()});
   onSnapshot(doc(db,"meta","market"),s=>{market=s.exists()?s.data():null;render()},()=>{});
   onSnapshot(doc(db,"meta","gw"),s=>{gw=s.exists()?s.data():null;render()},()=>{});
   onSnapshot(doc(db,"meta","sponsor"),s=>{sponsor=s.exists()?s.data():null;render()},()=>{});
@@ -189,14 +219,14 @@ function pin(){if($("#pn").value===ADMIN_PIN){admin=true;render(true)}else alert
 function toggleSp(){spOpen=!spOpen;render(true)}
 async function addSponsor(){const n=$("#spn").value.trim();if(!n)return alert("Enter the sponsor name");let logo="";const f=$("#spl").files[0];
   if(f){try{logo=await resizeLogo(f)}catch(e){return alert("Could not read that logo")}}
-  try{await addDoc(collection(db,"sponsors"),{name:n,prizes:$("#spz").value.trim(),logo,show:true,at:Date.now()});$("#spn").value="";$("#spz").value="";$("#spl").value=""}catch(e){alert("Could not add, try again.")}}
+  try{await addDoc(collection(db,"sponsors"),{name:n,prizes:$("#spz").value.trim(),logo,show:true,at:Date.now()});$("#spn").value="";$("#spz").value="";$("#spl").value=""}catch(e){alert(wErr(e))}}
 function editSponsor(id){editSp=id;render(true)}
 async function saveSponsor(id){const n=$("#sn_"+id).value.trim();if(!n)return alert("Enter the sponsor name");
   try{await updateDoc(doc(db,"sponsors",id),{name:n,prizes:$("#sz_"+id).value.trim()});editSp=null;render(true)}catch(e){alert("Could not save, try again.")}}
 async function upSpLogo(id,el){const f=el.files[0];if(!f)return;try{const logo=await resizeLogo(f);await updateDoc(doc(db,"sponsors",id),{logo})}catch(e){alert("Could not upload the logo, try again.")}el.value=""}
 async function toggleSpShow(id){const s=sponsors.find(x=>x.id===id);if(!s)return;try{await updateDoc(doc(db,"sponsors",id),{show:s.show===false})}catch(e){alert("Could not save, try again.")}}
 async function delSponsor(id){if(!confirm("Delete this sponsor?"))return;try{await deleteDoc(doc(db,"sponsors",id))}catch(e){alert("Could not delete, try again.")}}
-async function importPlatter(){try{await addDoc(collection(db,"sponsors"),{name:"The Platter Bistro & Grills",prizes:(sponsor&&sponsor.prizes)||"",logo:(sponsor&&sponsor.logo)||"",show:true,at:Date.now()})}catch(e){alert("Could not import, try again.")}}
+async function importPlatter(){try{await addDoc(collection(db,"sponsors"),{name:"The Platter Bistro & Grills",prizes:(sponsor&&sponsor.prizes)||"",logo:(sponsor&&sponsor.logo)||PLATTER_LOGO,show:true,at:Date.now()})}catch(e){alert(wErr(e))}}
 async function openMarket(){const v=$("#mk").value;if(!v)return alert("Pick when the window closes");const t=new Date(v).getTime();if(!(t>Date.now()))return alert("That time has already passed");
   if(!confirm("Open squad selection until "+fmt(t)+"? If this is a transfer window, have you closed the gameweek first?"))return;
   try{await setDoc(doc(db,"meta","market"),{open:true,until:t,closed:false})}catch(e){alert("Could not open it, try again.")}}
@@ -248,11 +278,11 @@ function setAmin(v){apmin=v;refresh()}function setAmax(v){apmax=v;refresh()}func
 function clearF(){aq="";adp="All";afp="All";apmin="";apmax="";asort="name";render(true)}
 function render(force){
   const a=$("#app");if(!db||!ready)return;
+  drawTicker();
   const f=document.activeElement;if(!force&&f&&(f.tagName==="INPUT"||f.tagName==="TEXTAREA"||f.id==="rc")&&a.contains(f))return;
   const tb=[["team","My Team"],["players","Players"],["table","Table"],["stats","Stats"],["totw","Team of Week"],["admin","Admin"]].map(([k,l])=>`<button class="${tab===k?"on":""}" onclick="setTab('${k}')">${l}</button>`).join("");
   let h=`<div class="tabs">${tb}</div>`;
   h+=locked()?(marketOpen()?`<div class="card dl">🔄 Squad selection open until ${fmt(market.until)} · ${lm(market.until)}</div>`:'<div class="card dl">🔒 Squads are locked</div>'):`<div class="card dl">⏳ Squad selection closes ${fmt(DL)} · ${lm(DL)}</div>`;
-  h+=ticker();
   if(spOpen&&vis().length)h+=spDetail();
   h+=`<div class="mu" style="margin:-2px 2px 6px">Gameweek ${weeks.length+1} · ${Object.values(doneSet()).filter(Boolean).length}/${DEPTS.length} departments played</div>`;
   if(tab==="team"){
@@ -309,16 +339,18 @@ function render(force){
     if(!admin)h+=`<div class="card"><b>Admin PIN</b><input id="pn" type="password" inputmode="numeric" maxlength="4" placeholder="4-digit PIN"><button class="btn p" onclick="pin()">Unlock</button></div>`;
     else{const nm=players.filter(p=>p.dept==="Medicine").length,dn=doneSet();
       h+=`<div class="card"><b>Recovery requests (${claims.length})</b><div class="mu">A manager changed phone and wants their team moved. Check on WhatsApp that it is really them before you approve.</div>`+(claims.map(c=>`<div class="row" style="margin-top:8px"><span><b>${esc(c.name)}</b><div class="mu">${esc(c.dept||"")} · new phone …${esc(c.id.slice(-4))}</div></span><span class="bt"><button class="btn p sm" onclick="approveClaim('${c.id}')">Approve</button><button class="btn sm" onclick="rejectClaim('${c.id}')">Reject</button></span></div>`).join("")||'<div class="mu" style="margin-top:6px">No requests</div>')+`</div>`;
-      h+=adminSponsors();
+      h+=rulesWarn()+adminSponsors();
       h+=`<div class="card"><b>Gameweek ${weeks.length+1} (matchday ${weeks.length+1})</b><div class="mu">A gameweek is each department's game number ${weeks.length+1}. Enter this gameweek's stats in the "This gameweek" boxes below, then tick each department once its game is entered. When all are ticked, close the gameweek: points are banked and the boxes reset to zero.</div><div class="bt" style="justify-content:flex-start;margin-top:8px">${DEPTS.map(d=>`<button class="btn sm ${dn[d]?"p":""}" onclick="toggleDone('${d}')">${dn[d]?"✓ ":""}${d}</button>`).join("")}</div><div class="row" style="margin-top:8px"><button class="btn p sm" onclick="closeWeek()">Close Gameweek ${weeks.length+1}</button>${weeks.length?`<button class="btn sm" onclick="delWeek()">Undo last close</button>`:""}</div></div>`;
       h+=`<div class="card"><b>Squad selection & transfer window</b><div class="mu">Status: ${marketOpen()?"Open until "+fmt(market.until):locked()?"Closed":"Open until the deadline, "+fmt(DL)}. For a transfer window, close the gameweek first. ${FREE} free transfers each, −${PEN} pts per extra. Don't enter next gameweek's stats until it has closed.</div><div class="mu" style="margin-top:6px">Open until:</div><input id="mk" type="datetime-local"><div class="row"><button class="btn p sm" onclick="openMarket()">Open window</button><button class="btn sm" onclick="closeMarket()">Close now</button></div></div>`;
       h+=`<div class="card"><b>Medicine squad</b><div class="mu">${nm} Medicine players loaded. Loading again only adds missing players.</div><button class="btn p" onclick="loadMed()">Load Medicine squad</button></div>`;
       h+=`<div class="card"><b>Add player</b><input id="an" placeholder="Player name"><select id="ad">${DEPTS.map(d=>`<option>${d}</option>`).join("")}</select><select id="apos">${POS.map(d=>`<option>${d}</option>`).join("")}</select><input id="ap" type="number" step="0.5" placeholder="Price (£m)"><div class="mu">Photo (optional)</div><input id="aph" type="file" accept="image/*"><button class="btn p" onclick="addP()">Add</button></div>`;
       h+=`<div class="card"><b>Find players</b><div class="mu">Search before adding, to avoid double entry. "This gameweek" boxes: G goals, A assists, CS clean sheets, PS penalty saves, MOTM awards, FT full matches, HT half matches, ± extra points. Type only this gameweek's numbers, then tap Save gameweek.</div><input placeholder="Search by name" value="${esc(aq)}" oninput="setAq(this.value)"><div class="row"><select onchange="setAdp(this.value)">${opts(DEPTS,adp)}</select><select onchange="setAf(this.value)">${opts(POS,afp)}</select></div><div class="row"><input type="number" step="0.5" placeholder="Min £m" value="${esc(apmin)}" oninput="setAmin(this.value)"><input type="number" step="0.5" placeholder="Max £m" value="${esc(apmax)}" oninput="setAmax(this.value)"></div><div class="row"><select onchange="setAs(this.value)"><option value="name" ${asort==="name"?"selected":""}>Sort: Name A-Z</option><option value="hi" ${asort==="hi"?"selected":""}>Sort: Price high to low</option><option value="lo" ${asort==="lo"?"selected":""}>Sort: Price low to high</option></select><button class="btn sm" onclick="clearF()">Clear filters</button></div></div><div id="al">${adminList()}</div>`}
   }
-  a.innerHTML=h+`<div class="mu" style="text-align:center;margin-top:18px">Version 27</div>`;
+  a.innerHTML=h+`<div class="mu" style="text-align:center;margin-top:18px">Version 28</div>`;
 }
 function setTab(k){tab=k;viewId=null;render(true)}function setFlt(v){flt=v;render(true)}function setPos(v){fpos=v;render(true)}
 Object.assign(window,{join,toggle,swap,swap2,cap,pin,addP,saveStats,saveTotals,delP,setTab,setFlt,setPos,setForm,auto,editP,cancelEdit,saveEdit,setAq,setAdp,setAf,setAmin,setAmax,setAs,clearF,pick,upPhoto,rmPhoto,view,upMgr,closeWeek,delWeek,setTwk,loadMed,openMarket,closeMarket,toggleDone,toggleRc,reqClaim,cancelClaim,approveClaim,rejectClaim,toggleSp,addSponsor,editSponsor,saveSponsor,upSpLogo,toggleSpShow,delSponsor,importPlatter});
+window.addEventListener("resize",()=>{clearTimeout(tkRs);tkRs=setTimeout(drawTicker,250)});
+if(RM.addEventListener)RM.addEventListener("change",drawTicker);
 init();
 </script></body></html>
